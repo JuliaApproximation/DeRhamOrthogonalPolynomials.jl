@@ -40,6 +40,12 @@ end
             @test DiskBasis(1)[SVector(0.1,0.2),1:5] isa Vector{ComplexF64}
             @test_throws BoundsError DiskBasis(1)[SVector(1.0,1.0),1:5]
             @test_throws BoundsError DiskBasis(1)[SVector(0.1,0.2),0:5]
+
+            # tuple points are converted (to a RadialCoordinate) and then evaluated together
+            P = DiskBasis(-3, -1)
+            @test @inferred(P[(0.1,0.2),1:20]) == [P[(0.1,0.2),j] for j in 1:20] ≈ P[SVector(0.1,0.2),1:20]
+            @test DiskBasis(1)[(0,0),[3,1]] == [DiskBasis(1)[(0,0),j] for j in (3,1)]
+            @test_throws BoundsError DiskBasis(1)[(1.0,1.0),1:5]
         end
     end
 

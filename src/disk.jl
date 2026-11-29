@@ -116,6 +116,12 @@ function getindex(P::DiskBasis, 𝐱::StaticVector{2}, jr::AbstractVector{Int})
     J = Jacobi{polynomialtype(typeof(P.a), typeof(z))}(P.a, abs(P.m)) # the same Jacobi polynomials as jacobip in zernike
     harmonicpolynomial(P.m, 𝐱) *  Base.unsafe_getindex(J, z, jr)
 end
+
+# Points given as tuples are converted first (to a RadialCoordinate, as for a single entry), so that indexing
+# by ranges uses the O(n) method above, instead of the generic fallback that evaluates entry-by-entry.
+Base.@propagate_inbounds _getindex(::Type{Tuple{IND1,IND2}}, P::DiskBasis, (𝐱,J)::Tuple{Tuple,Any}) where {IND1<:StaticVector{2},IND2} =
+    P[convert(IND1, 𝐱), J]
+
 function grammatrix(P::DiskBasis{T}) where T
     if P.a == 0
         # unitblocks(convert(T,π) * weightedgrammatrix(Jacobi{T}(0, abs(P.m)))/convert(T,2)^(abs(P.m)+1))
