@@ -96,7 +96,6 @@ K = 20
 t = Observable(1)
 jr = axes(ModalTrav(U[1]),1)
 𝐮 = @lift( real(ComplexZernike(-1)[:,jr] * ModalTrav(U[$t])))
-
 fig, ax, plt = contourf(𝐮; levels=range(0,1,101), colormap=:balance, extendlow=:auto, extendhigh=:auto)
 Colorbar(fig[1,2], plt)
 
