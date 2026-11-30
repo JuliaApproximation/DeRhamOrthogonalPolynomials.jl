@@ -107,6 +107,21 @@ function zernike(m, j::Int, λ, 𝐱::StaticVector{2})
 end
 
 Base.unsafe_getindex(P::DiskBasis, 𝐱::StaticVector{2}, j::Int) = zernike(P.m, j-1, P.a, 𝐱)
+
+# evaluates the radial parts together with the forward recurrence of the Jacobi polynomials,
+# so that P[𝐱, 1:n] costs O(n) operations, instead of O(n) for each of the n entries
+function getindex(P::DiskBasis, 𝐱::StaticVector{2}, jr::AbstractVector{Int})
+    @boundscheck checkbounds(P, 𝐱, jr)
+    z = 2norm_sqr(𝐱)-1
+    J = Jacobi{polynomialtype(typeof(P.a), typeof(z))}(P.a, abs(P.m)) # the same Jacobi polynomials as jacobip in zernike
+    harmonicpolynomial(P.m, 𝐱) *  Base.unsafe_getindex(J, z, jr)
+end
+
+# Points given as tuples are converted first (to a RadialCoordinate, as for a single entry), so that indexing
+# by ranges uses the O(n) method above, instead of the generic fallback that evaluates entry-by-entry.
+Base.@propagate_inbounds _getindex(::Type{Tuple{IND1,IND2}}, P::DiskBasis, (𝐱,J)::Tuple{Tuple,Any}) where {IND1<:StaticVector{2},IND2} =
+    P[convert(IND1, 𝐱), J]
+
 function grammatrix(P::DiskBasis{T}) where T
     if P.a == 0
         # unitblocks(convert(T,π) * weightedgrammatrix(Jacobi{T}(0, abs(P.m)))/convert(T,2)^(abs(P.m)+1))
