@@ -20,7 +20,6 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 [sources]
 DeRhamOrthogonalPolynomials = {path = ".."}
 MultivariateOrthogonalPolynomials = {path = "/Users/solver/Projects/MultivariateOrthogonalPolynomials.jl/"}
-QuasiArrays = {path = "/Users/solver/Projects/QuasiArrays.jl/"}
 
 [compat]
 CairoMakie = "0.15.17"
