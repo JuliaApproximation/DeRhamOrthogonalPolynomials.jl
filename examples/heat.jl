@@ -40,7 +40,7 @@ g = zernikegrid(N) # grid
 
 
 h = 0.01
-@time Pl = plan_heat_disk(h, size(U₀)...);
+@time Pl = plan_heat_disk(h, size(g)...);
 @time U = [ComplexZernikeTransform(N, -1) * u₀.(g)]
 
 @time for _ = 1:1000
@@ -125,7 +125,7 @@ u₀ = splat((x,y,z) -> exp(-5*(x-0.1)^2-10*(y-0.2)^2 - 20*(z-1.3)^2))
 N,M = 20,300
 g = vcat.(zernikegrid(N), reshape(grid(Fourier(), M),1,1,:))
 U₀ = transform(Laurent(), complexzerniketransform(u₀.(g), (1,2)), 3)
-𝐱 = (0.1,0.2,1.3)
+𝐱 = SVector(0.1,0.2,1.3)
 # exp(im*k*z) does not depend on the disk mode, so we first sum over the Fourier modes
 # and then evaluate the resulting disk expansion once
 function cylindereval(U₀, (x,y,z))
@@ -165,40 +165,38 @@ function heatstep_cylinder!(Pl, U₀)
 end
 
 h = 0.01
-@time U₀ = transform(Laurent(), complexzerniketransform(u₀.(g), (1,2)), 3);
-@time Pl = plan_heat_cylinder(h, size(U₀)...);
-U = [U₀];
+@time Pl = plan_heat_cylinder(h, size(g)...);
+@time U = [transform(Laurent(), complexzerniketransform(u₀.(g), (1,2)), 3)];
 
 @time for _ = 1:1000
     push!(U, heatstep_cylinder!(Pl, last(U)))
 end
 
-using GLMakie
-GLMakie.activate!()
+using GLMakie; GLMakie.activate!()
 
 
-@time F = real(complexzernikeitransform(itransform(Laurent(), U[5], 3), (1,2)));
 
-
-fig = Figure(;size=(1000,1000))
-ax = Axis3(fig[1,1]; aspect=:equal, titlesize=60, titlegap=-120)
-n = 20
+n = 40
 X = repeat(range(-1, 1, n), 1, n)
 Y = zeros(n,n)
 Z = repeat(range(0, 2π,n)', n, 1)
 R = range(0,1,n ÷ 2)
 Θ = range(0,2π,n)'
-surface!(ax, X, Y, Z; color=u₀.(SVector.(X, Y, Z)))
-surface!(ax, Y, X, Z; color=u₀.(SVector.(Y, X, Z)))
-let (X,Y,Z) = (R .* cos.(Θ), R .* sin.(Θ), fill(1.0π, n÷2, n))
-    surface!(ax, X, Y, Z; color=u₀.(SVector.(X, Y, Z)))
+slices = [(X, Y, Z),                                         # x-z plane
+(Y, X, Z),                                         # y-z plane
+(R .* cos.(Θ), R .* sin.(Θ), fill(1.0π, n÷2, n))]  # disk at z = π
+Ks = 1:5:301 # time steps to plot, i.e., U[K] at t = (K-1)*h
+t = Observable(1)
+cols = @lift([real.(cylindereval.(Ref(U[Ks[$t]]), SVector.(x, y, z))) for (x, y, z) in slices])
+crange = @lift(extrema(Iterators.flatten($cols))) # colour scale shared across slices, rescaled each frame
+fig = Figure(;size=(1000,1000))
+ax = Axis3(fig[1,1]; aspect=:equal, titlesize=60, titlegap=-120)
+Colorbar(fig[1,2]; colorrange=crange)
+for (s, (x, y, z)) in enumerate(slices)
+    surface!(ax, x, y, z; color=@lift($cols[s]), colorrange=crange)
 end
-fig
-g[:,1,:]
 
-
-    
-    hidedecorations!(ax)
-    hidespines!(ax)
-    surface!(ax, X, Z, Y; color=f.(xs, 0, ys'))
-    surface!(ax, Z, X, Y; color=f.(0, xs, ys'))
+record(fig, "heat_cylinder.mp4", eachindex(Ks); framerate=10) do i
+    t[] = i
+    ax.title[] = "t = $(round((Ks[i]-1)*h, digits=2))"
+end
