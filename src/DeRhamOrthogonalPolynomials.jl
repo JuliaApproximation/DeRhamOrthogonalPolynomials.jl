@@ -25,7 +25,7 @@ export DiskVector, DiskMatrix, EquivariantDiskMatrix, DiskVectorPlan, DiskVector
 export DiskMatrixPlan, DiskMatrixIPlan, disk2diskmatrix, diskmatrix2disk, equivariantmultiplication
 export VectorJacobi, vectorjacobip, VectorJacobiWeight, UnitDisk
 export PeriodicCylinderBasis, PeriodicCylinderVector
-export BallBasis, vectorzernike
+export BallBasis, BallZernikeWeight, vectorzernike
 
 include("vectorjacobi.jl")
 include("disk.jl")
