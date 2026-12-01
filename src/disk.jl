@@ -14,7 +14,8 @@ end
 HyperZernikeWeight{N}(a) where N = HyperZernikeWeight{N,Float64}(a)
 
 
-axes(::HyperZernikeWeight{N,T}) where {N,T} = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
+axes(::HyperZernikeWeight{N,T}) where {N,T} = (Inclusion(EuclideanUnitBall{N,T}()),)
+axes(::HyperZernikeWeight{2,T}) where T = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
 
 Base.unsafe_getindex(w::HyperZernikeWeight{N,T}, 𝐱::StaticVector{N}) where {N,T} = (one(T) - LinearAlgebra.norm_sqr(𝐱)) ^ w.a
 function getindex(P::HyperZernikeWeight{N,T}, 𝐱::StaticVector{N}) where {N,T}
