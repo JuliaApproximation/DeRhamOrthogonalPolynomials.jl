@@ -140,7 +140,8 @@ orthogonalityweight(P::DiskBasis{T}) where {T} = DiskZernikeWeight{T}(P.a)
 function \(P::DiskBasis, W::Weighted{<:Any, <:DiskBasis})
     m = P.m
     @assert m == W.P.m
-    unitblocks((Jacobi(P.a, abs(m)) \ HalfWeighted{:a}(Jacobi(W.P.a, abs(m))))/2)
+    # (1-r^2)^b = ((1-z)/2)^b for z = 2r^2-1
+    unitblocks((Jacobi(P.a, abs(m)) \ HalfWeighted{:a}(Jacobi(W.P.a, abs(m)))) / 2.0^W.P.a)
 end
 
 function \(Q::DiskBasis, P::DiskBasis)
