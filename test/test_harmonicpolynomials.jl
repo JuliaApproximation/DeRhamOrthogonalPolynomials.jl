@@ -56,5 +56,21 @@ fd_laplacian(f, 𝐱) = tr(ForwardDiff.hessian(𝐲 -> real(f(𝐲)), 𝐱)) + i
                 @test vectorharmonicpolynomialr(ℓ, m, 𝐱) ≈ 𝐱 * harmonicpolynomial(ℓ, m, 𝐱)
             end
         end
+
+        @testset "on the z-axis" begin
+            # the gradient is compared with the five-point central difference, which is exact for polynomials of
+            # degree ≤ 4, as ForwardDiff through spherical coordinates is not defined on the z-axis
+            δ = 0.1
+            𝐞 = (SVector(1.0,0,0), SVector(0,1.0,0), SVector(0,0,1.0))
+            for 𝐲 in (SVector(0.0,0.0,0.3), SVector(0.0,0.0,-1.0), SVector(0.0,0.0,0.0)), ℓ = 0:4, m = -ℓ:ℓ
+                h = 𝐳 -> harmonicpolynomial(ℓ, m, 𝐳)
+                ∇h = SVector(ntuple(i -> (h(𝐲 - 2δ*𝐞[i]) - 8h(𝐲 - δ*𝐞[i]) + 8h(𝐲 + δ*𝐞[i]) - h(𝐲 + 2δ*𝐞[i]))/(12δ), 3))
+                @test vectorharmonicpolynomials(ℓ, m, 𝐲) ≈ ∇h atol=1E-10
+            end
+            # r^ℓ * Y_ℓ^m is continuous at the origin
+            for ℓ = 0:2, m = -ℓ:ℓ
+                @test harmonicpolynomial(ℓ, m, SVector(0.0,0.0,0.0)) ≈ harmonicpolynomial(ℓ, m, SVector(0.0,0.0,1E-12)) atol=1E-12
+            end
+        end
     end
 end

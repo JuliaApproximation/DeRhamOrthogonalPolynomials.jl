@@ -35,7 +35,8 @@ end
 
 
 
-axes(::HyperBallVectorWeight{N,T}) where {N,T} = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
+axes(::HyperBallVectorWeight{N,T}) where {N,T} = (Inclusion(EuclideanUnitBall{N,T}()),)
+axes(::HyperBallVectorWeight{2,T}) where T = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
 function getindex(P::HyperBallVectorWeight{N,T}, 𝐱::StaticVector{N}) where {N,T}
     @boundscheck checkbounds(P, 𝐱)
     Base.unsafe_getindex(P, 𝐱)
