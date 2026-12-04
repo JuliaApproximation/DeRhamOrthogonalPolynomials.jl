@@ -16,7 +16,9 @@ end
 function harmonicpolynomial(ℓ, m, 𝐱::StaticVector{3,T}) where T
     r = norm(𝐱)
     if iszero(r)
-        convert(complex(T), iszero(ℓ))
+        # only r^0 * Y_0^0 = 1/sqrt(4π) is nonzero at the origin
+        V = complex(float(T))
+        iszero(ℓ) ? convert(V, sphericalharmonicnormalization(real(V), 0, 0)) : zero(V)
     else
         sphericalharmonicy(ℓ, m,  𝐱/r) * r^ℓ
     end
@@ -27,14 +29,27 @@ sphericalharmonicy_θ(ℓ, m, θ, φ) = sphericalharmonicnormalization(eltype(θ
 sphericalharmonicy_θ(ℓ, m, 𝐱::SphericalCoordinate) = sphericalharmonicy_θ(ℓ, m, 𝐱.θ, 𝐱.φ)
 sphericalharmonicy_θ(ℓ, m, 𝐱::StaticVector{3}) = sphericalharmonicy_θ(ℓ, m, convert(SphericalCoordinate, 𝐱))
 
-function vectorharmonicpolynomials(ℓ, m, 𝐱::StaticVector{3})
-    # hack
-    if iszero(𝐱)
-        𝐱 += SVector(1E-15, 0, 0)
-    end
-    x,y,z = 𝐱
-    (; r, φ, θ) = SphericalCoordinate(𝐱)
-    ℓ*harmonicpolynomial(ℓ, m, 𝐱)/r * 𝐱/r + r^ℓ * sphericalharmonicy_θ(ℓ, m, 𝐱)/r * SVector(x*z,y*z,-(x^2+y^2))/(r*sqrt(x^2+y^2)) + im*m*harmonicpolynomial(ℓ, m, 𝐱)/(r*sin(θ)) * SVector(-y,x,0)/sqrt(x^2+y^2)
+"""
+    vectorharmonicpolynomials(ℓ, m, 𝐱)
+
+evaluates `∇(r^ℓ * Y_ℓ^m)` using that, for `R_ℓ^m = r^ℓ * Y_ℓ^m` with the Condon–Shortley phase and `c = sqrt((2ℓ+1)/(2ℓ-1))`,
+
+    ∂_z R_ℓ^m = c * sqrt((ℓ-m)*(ℓ+m)) * R_{ℓ-1}^m
+    (∂_x + im*∂_y) R_ℓ^m = c * sqrt((ℓ-m)*(ℓ-m-1)) * R_{ℓ-1}^{m+1}
+    (∂_x - im*∂_y) R_ℓ^m = -c * sqrt((ℓ+m)*(ℓ+m-1)) * R_{ℓ-1}^{m-1}
+
+which, unlike the expression in spherical coordinates, is well-defined on the z-axis.
+"""
+function vectorharmonicpolynomials(ℓ, m, 𝐱::StaticVector{3,T}) where T
+    V = complex(float(T))
+    R = real(V)
+    iszero(ℓ) && return zero(SVector{3,V})
+    c = sqrt(convert(R, 2ℓ+1)/(2ℓ-1))
+    # the terms with |m'| > ℓ-1 vanish
+    ∂z = abs(m) < ℓ ? c*sqrt(convert(R, (ℓ-m)*(ℓ+m))) * harmonicpolynomial(ℓ-1, m, 𝐱) : zero(V)
+    ∂₊ = m+1 < ℓ ? c*sqrt(convert(R, (ℓ-m)*(ℓ-m-1))) * harmonicpolynomial(ℓ-1, m+1, 𝐱) : zero(V)
+    ∂₋ = m-1 > -ℓ ? -c*sqrt(convert(R, (ℓ+m)*(ℓ+m-1))) * harmonicpolynomial(ℓ-1, m-1, 𝐱) : zero(V)
+    SVector{3,V}((∂₊ + ∂₋)/2, (∂₊ - ∂₋)/(2im), ∂z)
 end
 
 
