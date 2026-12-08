@@ -183,9 +183,6 @@ end
 # when m = k = 0 the first element is [0,0,1] instead of the gradient of the constant, which vanishes
 _hasconstantfield(C::PeriodicCylinderCurlFree) = iszero(C.m) && iszero(C.k)
 
-# the diagonal matrix with entries d₁, d, d, …, which is banded (rather than a Diagonal) so that products with it are lazy
-_firstdiagonal(d₁, d) = unitblocks(_BandedMatrix(Vcat(d₁, Fill(d, ∞))', ∞, 0, 0))
-
 # ∇[p * exp(im*k*z)] = [∇p; im*k*p] * exp(im*k*z) for p = DiskBasis(m, a)[:,j]
 function Base.unsafe_getindex(C::PeriodicCylinderCurlFree{T}, (x,y,z)::SVector{3}, j::Int) where T
     (; m, k, a) = C
@@ -201,7 +198,7 @@ function \(V::PeriodicCylinderVector, C::PeriodicCylinderCurlFree{T}) where T
     # the gradient of DiskBasis(m, a) is expanded in DiskCurlFree(m, a), shifted when m = 0 as the gradient of the constant vanishes
     disk = diskbasis(C)
     # the z-components are im*k*p, except for [0,0,1] when m = k = 0, as the first element of DiskBasis(0, a) is 1
-    Z = _hasconstantfield(C) ? _firstdiagonal(one(T), zero(T)) : im*C.k*Eye{T}((axes(disk,2),))
+    Z = _hasconstantfield(C) ? Diagonal(unitblocks(Vcat(one(T), Zeros{T}(∞)))) : im*C.k*Eye{T}((axes(disk,2),))
     BlockInterlace(diskvector(C) \ grad(disk), Z; dims=1)
 end
 
@@ -214,7 +211,7 @@ function grammatrix(C::PeriodicCylinderCurlFree{T}) where T
     ∇p = grad(disk)
     G = grammatrix(disk)
     # when m = k = 0, [0,0,1] is orthogonal to the other elements, which have vanishing z-components
-    Gz = _hasconstantfield(C) ? _firstdiagonal(G[1,1], zero(T)) : abs2(C.k) * G
+    Gz = _hasconstantfield(C) ? Diagonal(unitblocks(Vcat(G[1,1], Zeros{T}(∞)))) : abs2(C.k) * G
     2convert(T,π) * (∇p'∇p + Gz)
 end
 
@@ -234,7 +231,7 @@ function grad(Q::PeriodicCylinderBasis{T}) where T
     C = PeriodicCylinderCurlFree{T}(m, k, a)
     if _hasconstantfield(C)
         # the gradient of the constant vanishes, so the first element [0,0,1] of C is not used
-        ApplyQuasiArray(*, C, _firstdiagonal(zero(T), one(T)))
+        ApplyQuasiArray(*, C, Diagonal(unitblocks(Vcat(zero(T), Ones{T}(∞)))))
     else
         C
     end
