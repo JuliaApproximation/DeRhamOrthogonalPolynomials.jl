@@ -142,17 +142,99 @@ end
 
 
 ######
+# CurlFree
+######
+
+"""
+    PeriodicCylinderCurlFree(m, k, a=0)
+
+is the basis of curl-free vector fields on the periodic cylinder given by the gradients of the elements of
+`PeriodicCylinderBasis(m, k, a)`, that is, `[∇p; im*k*p] * exp(im*k*z)` for `p` in `DiskBasis(m, a)`.
+Its span is contained in that of `PeriodicCylinderVector(DiskBasis(m, a), DiskCurlFree(m, a), k)`.
+When `m == k == 0` the gradient of the constant vanishes, so the first element is instead `[0,0,1]`,
+which is curl-free but not the gradient of a periodic function.
+"""
+struct PeriodicCylinderCurlFree{T} <: Basis{SVector{3,Complex{T}}}
+    m::Int
+    k::Int
+    a::Int
+end
+
+PeriodicCylinderCurlFree{T}(m::Integer, k::Integer) where T = PeriodicCylinderCurlFree{T}(m, k, 0)
+PeriodicCylinderCurlFree(m::Integer, k::Integer, a...) = PeriodicCylinderCurlFree{Float64}(m, k, a...)
+
+diskbasis(C::PeriodicCylinderCurlFree{T}) where T = DiskBasis{T}(C.m, C.a)
+diskvector(C::PeriodicCylinderCurlFree{T}) where T = DiskCurlFree{T}(C.m, C.a)
+
+PeriodicCylinderVector{T}(C::PeriodicCylinderCurlFree) where T = PeriodicCylinderVector{T}(DiskBasis{T}(C.m, C.a), DiskCurlFree{T}(C.m, C.a), C.k)
+PeriodicCylinderVector(C::PeriodicCylinderCurlFree{T}) where T = PeriodicCylinderVector{T}(C)
+
+axes(C::PeriodicCylinderCurlFree{T}) where T = (Inclusion(periodiccylinder(T)), axes(diskbasis(C),2))
+==(A::PeriodicCylinderCurlFree, B::PeriodicCylinderCurlFree) = A.m == B.m && A.k == B.k && A.a == B.a
+==(::PeriodicCylinderCurlFree, ::PeriodicCylinderVector) = false
+==(::PeriodicCylinderVector, ::PeriodicCylinderCurlFree) = false
+orthogonalityweight(C::PeriodicCylinderCurlFree) = orthogonalityweight(PeriodicCylinderVector(C))
+
+function getindex(C::PeriodicCylinderCurlFree, 𝐱::SVector{3}, j::Int)
+    @boundscheck checkbounds(C, 𝐱, j)
+    Base.unsafe_getindex(C, 𝐱, j)
+end
+
+# when m = k = 0 the first element is [0,0,1] instead of the gradient of the constant, which vanishes
+_hasconstantfield(C::PeriodicCylinderCurlFree) = iszero(C.m) && iszero(C.k)
+
+# ∇[p * exp(im*k*z)] = [∇p; im*k*p] * exp(im*k*z) for p = DiskBasis(m, a)[:,j]
+function Base.unsafe_getindex(C::PeriodicCylinderCurlFree{T}, (x,y,z)::SVector{3}, j::Int) where T
+    (; m, k, a) = C
+    _hasconstantfield(C) && isone(j) && return SVector{3,Complex{T}}(0, 0, 1)
+    𝐲 = SVector(x,y)
+    SVector(zernikegrad(m, j-1, a, 𝐲)..., im*k*zernike(m, j-1, a, 𝐲)) * exp(im*k*z)
+end
+
+function \(V::PeriodicCylinderVector, C::PeriodicCylinderCurlFree{T}) where T
+    @assert V.k == C.k
+    W = PeriodicCylinderVector(C)
+    V == W || return (V \ W) * (W \ C)
+    # the gradient of DiskBasis(m, a) is expanded in DiskCurlFree(m, a), shifted when m = 0 as the gradient of the constant vanishes
+    disk = diskbasis(C)
+    # the z-components are im*k*p, except for [0,0,1] when m = k = 0, as the first element of DiskBasis(0, a) is 1
+    Z = _hasconstantfield(C) ? Diagonal(unitblocks(Vcat(one(T), Zeros{T}(∞)))) : im*C.k*Eye{T}((axes(disk,2),))
+    BlockInterlace(diskvector(C) \ grad(disk), Z; dims=1)
+end
+
+# the conversion is exact, so V \ (C * c) is simplified to (V \ C) * c instead of computed via a transform
+LazyArrays.simplifiable(::typeof(\), ::PeriodicCylinderVector, ::PeriodicCylinderCurlFree) = Val(true)
+
+# ⟨∇[p * exp(im*k*z)], ∇[q * exp(im*k*z)]⟩ = 2π * (⟨∇p, ∇q⟩ + k^2 * ⟨p, q⟩)
+function grammatrix(C::PeriodicCylinderCurlFree{T}) where T
+    disk = diskbasis(C)
+    ∇p = grad(disk)
+    G = grammatrix(disk)
+    # when m = k = 0, [0,0,1] is orthogonal to the other elements, which have vanishing z-components
+    Gz = _hasconstantfield(C) ? Diagonal(unitblocks(Vcat(G[1,1], Zeros{T}(∞)))) : abs2(C.k) * G
+    2convert(T,π) * (∇p'∇p + Gz)
+end
+
+
+######
 # calculus
 ######
 
+"""
+    grad(Q::PeriodicCylinderBasis)
+
+represents the gradient of `Q = PeriodicCylinderBasis(m, k, a)`, expanded in `PeriodicCylinderCurlFree(m, k, a)`.
+"""
 function grad(Q::PeriodicCylinderBasis{T}) where T
     (; disk, k) = Q
     (; m, a) = disk
-    ∇p = grad(disk)
-    vector = basis(∇p)
-    PeriodicCylinderVector(disk, vector, k) * BlockInterlace(
-                   vector \ ∇p,
-                    im*k*Eye{T}((axes(disk,2),)); dims=1)
+    C = PeriodicCylinderCurlFree{T}(m, k, a)
+    if _hasconstantfield(C)
+        # the gradient of the constant vanishes, so the first element [0,0,1] of C is not used
+        ApplyQuasiArray(*, C, Diagonal(unitblocks(Vcat(zero(T), Ones{T}(∞)))))
+    else
+        C
+    end
 end
 
 """

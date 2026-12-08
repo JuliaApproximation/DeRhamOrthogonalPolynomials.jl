@@ -76,6 +76,51 @@ using ContinuumArrays: basis, coefficients
         @test (∇'∇)[1:3,1:3] ≈ [sum(sum(∇[[𝐱;z],k]'∇[[𝐱;z],j] for 𝐱 in UnitDisk()) for z in 0..2π) for k=1:3, j=1:3]
     end
 
+    @testset "CurlFree" begin
+        @test PeriodicCylinderCurlFree(1, 2) == PeriodicCylinderCurlFree{Float64}(1, 2, 0)
+        @test PeriodicCylinderCurlFree(1, 2) ≠ PeriodicCylinderCurlFree(2, 2)
+        @test PeriodicCylinderCurlFree(1, 2) ≠ PeriodicCylinderCurlFree(1, 3)
+        @test PeriodicCylinderCurlFree(1, 2) ≠ PeriodicCylinderCurlFree(1, 2, 1)
+        @test PeriodicCylinderCurlFree(1, 2) ≠ PeriodicCylinderVector(1, 2)
+        @test PeriodicCylinderVector(1, 2) ≠ PeriodicCylinderCurlFree(1, 2)
+
+        𝐱 = SVector(0.1,0.2,0.3)
+        for a = -1:1, m = -2:2, ω = -2:2
+            Q = PeriodicCylinderBasis(m, ω, a)
+            C = PeriodicCylinderCurlFree(m, ω, a)
+            @test grad(Q) == C
+            @test axes(C) == axes(Q)
+
+            # the elements are the gradients of the elements of PeriodicCylinderBasis(m, ω, a)
+            @test C[𝐱,1:6] ≈ [gradient(𝐲 -> PeriodicCylinderBasis{eltype(𝐲)}(m, ω, a)[𝐲,n], 𝐱) for n=1:6]
+            @test all(norm(fd_curl(𝐲 -> PeriodicCylinderCurlFree{eltype(𝐲)}(m, ω, a)[𝐲,n], 𝐱)) ≤ 1E-10 for n=1:6)
+
+            # conversion to PeriodicCylinderVector(DiskBasis(m, a), DiskCurlFree(m, a), ω) is given by the coefficients of the gradient,
+            # and to other PeriodicCylinderVector via that
+            V = PeriodicCylinderVector(DiskBasis(m, a), DiskCurlFree(m, a), ω)
+            @test PeriodicCylinderVector(C) == V
+            for W in (V, PeriodicCylinderVector(m, ω, (a,a+1,a)), PeriodicCylinderVector(m, ω, (a+1,a+2,a+1)))
+                @test transpose((W \ C)[1:40,1:10]) * W[𝐱,1:40] ≈ C[𝐱,1:10]
+            end
+            @test_throws AssertionError PeriodicCylinderVector(m, ω+1, (a,a+1,a)) \ C
+
+            # expansions are converted without a transform
+            f = Q * [1:8; zeros(∞)]
+            @test (V * (V \ grad(f)))[𝐱] ≈ grad(f)[𝐱] ≈ gradient(𝐲 -> (PeriodicCylinderBasis{eltype(𝐲)}(m, ω, a)[:,1:8] * (1:8))[𝐲], 𝐱)
+
+            if a == -1
+                @test (C'C)[1:20,1:20] ≈ ((V\C)' * grammatrix(V) * (V\C))[1:20,1:20]
+            else # orthogonal wrt the weight of PeriodicCylinderVector(C)
+                # the integrand is independent of z, so we only integrate over the disk: an adaptive integral in z
+                # of the vanishing off-diagonal entries does not converge
+                w = ClassicalOrthogonalPolynomials.orthogonalityweight(C)
+                z = 0.3
+                @test isapproxdiagonal([sum(C[[𝐲;z],k]'w[[𝐲;z]]*C[[𝐲;z],j] for 𝐲 in UnitDisk()) for k=1:4, j=1:4])
+                @test_throws ArgumentError C'C
+            end
+        end
+    end
+
     @testset "curl" begin
         𝐱 = SVector(0.1,0.2,0.3)
         for m = -1:2, ω = -2:3
