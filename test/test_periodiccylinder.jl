@@ -88,11 +88,20 @@ using ContinuumArrays: basis, coefficients
         for a = -1:1, m = -2:2, ω = -2:2
             Q = PeriodicCylinderBasis(m, ω, a)
             C = PeriodicCylinderCurlFree(m, ω, a)
-            @test grad(Q) == C
+            ∇ = grad(Q)
+            @test basis(∇) == C
             @test axes(C) == axes(Q)
 
-            # the elements are the gradients of the elements of PeriodicCylinderBasis(m, ω, a)
-            @test C[𝐱,1:6] ≈ [gradient(𝐲 -> PeriodicCylinderBasis{eltype(𝐲)}(m, ω, a)[𝐲,n], 𝐱) for n=1:6]
+            # the elements are the gradients of the elements of PeriodicCylinderBasis(m, ω, a), except when m = ω = 0
+            # where the gradient of the constant vanishes, so the first element is [0,0,1] and the gradient doesn't use it
+            @test ∇[𝐱,1:6] ≈ [gradient(𝐲 -> PeriodicCylinderBasis{eltype(𝐲)}(m, ω, a)[𝐲,n], 𝐱) for n=1:6]
+            if iszero(m) && iszero(ω)
+                @test C[𝐱,1] == [0,0,1]
+                @test C[𝐱,2:6] ≈ ∇[𝐱,2:6]
+                @test iszero(∇[𝐱,1])
+            else
+                @test ∇ == C
+            end
             @test all(norm(fd_curl(𝐲 -> PeriodicCylinderCurlFree{eltype(𝐲)}(m, ω, a)[𝐲,n], 𝐱)) ≤ 1E-10 for n=1:6)
 
             # conversion to PeriodicCylinderVector(DiskBasis(m, a), DiskCurlFree(m, a), ω) is given by the coefficients of the gradient,
@@ -108,13 +117,15 @@ using ContinuumArrays: basis, coefficients
             f = Q * [1:8; zeros(∞)]
             @test (V * (V \ grad(f)))[𝐱] ≈ grad(f)[𝐱] ≈ gradient(𝐲 -> (PeriodicCylinderBasis{eltype(𝐲)}(m, ω, a)[:,1:8] * (1:8))[𝐲], 𝐱)
 
+            # the integrands below are independent of z, so we only integrate over the disk: an adaptive integral in z
+            # of the vanishing off-diagonal entries does not converge
+            z = 0.3
             if a == -1
                 @test (C'C)[1:20,1:20] ≈ ((V\C)' * grammatrix(V) * (V\C))[1:20,1:20]
+                @test (C'C)[1:3,1:3] ≈ 2π*[sum(C[[𝐲;z],k]'C[[𝐲;z],j] for 𝐲 in UnitDisk()) for k=1:3, j=1:3]
+                @test (∇'∇)[1:3,1:3] ≈ 2π*[sum(∇[[𝐲;z],k]'∇[[𝐲;z],j] for 𝐲 in UnitDisk()) for k=1:3, j=1:3]
             else # orthogonal wrt the weight of PeriodicCylinderVector(C)
-                # the integrand is independent of z, so we only integrate over the disk: an adaptive integral in z
-                # of the vanishing off-diagonal entries does not converge
                 w = ClassicalOrthogonalPolynomials.orthogonalityweight(C)
-                z = 0.3
                 @test isapproxdiagonal([sum(C[[𝐲;z],k]'w[[𝐲;z]]*C[[𝐲;z],j] for 𝐲 in UnitDisk()) for k=1:4, j=1:4])
                 @test_throws ArgumentError C'C
             end
