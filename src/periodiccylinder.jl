@@ -171,8 +171,9 @@ PeriodicCylinderVector(C::PeriodicCylinderCurlFree{T}) where T = PeriodicCylinde
 
 axes(C::PeriodicCylinderCurlFree{T}) where T = (Inclusion(periodiccylinder(T)), axes(diskbasis(C),2))
 ==(A::PeriodicCylinderCurlFree, B::PeriodicCylinderCurlFree) = A.m == B.m && A.k == B.k && A.a == B.a
-==(::PeriodicCylinderCurlFree, ::PeriodicCylinderVector) = false
-==(::PeriodicCylinderVector, ::PeriodicCylinderCurlFree) = false
+# methods returning a constant are compiled without running their body, so are never counted as covered
+==(::PeriodicCylinderCurlFree, ::PeriodicCylinderVector) = false # COV_EXCL_LINE
+==(::PeriodicCylinderVector, ::PeriodicCylinderCurlFree) = false # COV_EXCL_LINE
 orthogonalityweight(C::PeriodicCylinderCurlFree) = orthogonalityweight(PeriodicCylinderVector(C))
 
 function getindex(C::PeriodicCylinderCurlFree, 𝐱::SVector{3}, j::Int)
