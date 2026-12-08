@@ -14,7 +14,8 @@ end
 HyperZernikeWeight{N}(a) where N = HyperZernikeWeight{N,Float64}(a)
 
 
-axes(::HyperZernikeWeight{N,T}) where {N,T} = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
+axes(::HyperZernikeWeight{N,T}) where {N,T} = (Inclusion(EuclideanUnitBall{N,T}()),)
+axes(::HyperZernikeWeight{2,T}) where T = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
 
 Base.unsafe_getindex(w::HyperZernikeWeight{N,T}, 𝐱::StaticVector{N}) where {N,T} = (one(T) - LinearAlgebra.norm_sqr(𝐱)) ^ w.a
 function getindex(P::HyperZernikeWeight{N,T}, 𝐱::StaticVector{N}) where {N,T}
@@ -34,7 +35,8 @@ end
 
 
 
-axes(::HyperBallVectorWeight{N,T}) where {N,T} = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
+axes(::HyperBallVectorWeight{N,T}) where {N,T} = (Inclusion(EuclideanUnitBall{N,T}()),)
+axes(::HyperBallVectorWeight{2,T}) where T = (Inclusion(StaticUnitBall{RadialCoordinate{T}, :closed}()),)
 function getindex(P::HyperBallVectorWeight{N,T}, 𝐱::StaticVector{N}) where {N,T}
     @boundscheck checkbounds(P, 𝐱)
     Base.unsafe_getindex(P, 𝐱)
@@ -107,6 +109,21 @@ function zernike(m, j::Int, λ, 𝐱::StaticVector{2})
 end
 
 Base.unsafe_getindex(P::DiskBasis, 𝐱::StaticVector{2}, j::Int) = zernike(P.m, j-1, P.a, 𝐱)
+
+# evaluates the radial parts together with the forward recurrence of the Jacobi polynomials,
+# so that P[𝐱, 1:n] costs O(n) operations, instead of O(n) for each of the n entries
+function getindex(P::DiskBasis, 𝐱::StaticVector{2}, jr::AbstractVector{Int})
+    @boundscheck checkbounds(P, 𝐱, jr)
+    z = 2norm_sqr(𝐱)-1
+    J = Jacobi{polynomialtype(typeof(P.a), typeof(z))}(P.a, abs(P.m)) # the same Jacobi polynomials as jacobip in zernike
+    harmonicpolynomial(P.m, 𝐱) *  Base.unsafe_getindex(J, z, jr)
+end
+
+# Points given as tuples are converted first (to a RadialCoordinate, as for a single entry), so that indexing
+# by ranges uses the O(n) method above, instead of the generic fallback that evaluates entry-by-entry.
+Base.@propagate_inbounds _getindex(::Type{Tuple{IND1,IND2}}, P::DiskBasis, (𝐱,J)::Tuple{Tuple,Any}) where {IND1<:StaticVector{2},IND2} =
+    P[convert(IND1, 𝐱), J]
+
 function grammatrix(P::DiskBasis{T}) where T
     if P.a == 0
         # unitblocks(convert(T,π) * weightedgrammatrix(Jacobi{T}(0, abs(P.m)))/convert(T,2)^(abs(P.m)+1))
@@ -125,7 +142,8 @@ orthogonalityweight(P::DiskBasis{T}) where {T} = DiskZernikeWeight{T}(P.a)
 function \(P::DiskBasis, W::Weighted{<:Any, <:DiskBasis})
     m = P.m
     @assert m == W.P.m
-    unitblocks((Jacobi(P.a, abs(m)) \ HalfWeighted{:a}(Jacobi(W.P.a, abs(m))))/2)
+    # (1-r^2)^b = ((1-z)/2)^b for z = 2r^2-1
+    unitblocks((Jacobi(P.a, abs(m)) \ HalfWeighted{:a}(Jacobi(W.P.a, abs(m)))) / 2.0^W.P.a)
 end
 
 function \(Q::DiskBasis, P::DiskBasis)

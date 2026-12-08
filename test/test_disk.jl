@@ -30,6 +30,23 @@ end
             @test ComplexZernike()[𝐱,getindex.(Block.(2:2:10),1)] ≈ DiskBasis(-1)[𝐱,1:5]
             @test ComplexZernike()[𝐱,getindex.(Block.(2:2:10),2)] ≈ DiskBasis(1)[𝐱,1:5]
         end
+
+        @testset "evaluating several entries" begin
+            for m in (-3, 0, 2), a in (-1, 0, 2), 𝐱 in (SVector(0.1,0.2), SVector(0.0,0.0), SVector(0.6,-0.8))
+                P = DiskBasis(m, a)
+                @test P[𝐱,1:20] ≈ [P[𝐱,j] for j in 1:20]
+                @test P[𝐱,[3,1,7]] ≈ [P[𝐱,j] for j in (3,1,7)]
+            end
+            @test DiskBasis(1)[SVector(0.1,0.2),1:5] isa Vector{ComplexF64}
+            @test_throws BoundsError DiskBasis(1)[SVector(1.0,1.0),1:5]
+            @test_throws BoundsError DiskBasis(1)[SVector(0.1,0.2),0:5]
+
+            # tuple points are converted (to a RadialCoordinate) and then evaluated together
+            P = DiskBasis(-3, -1)
+            @test @inferred(P[(0.1,0.2),1:20]) == [P[(0.1,0.2),j] for j in 1:20] ≈ P[SVector(0.1,0.2),1:20]
+            @test DiskBasis(1)[(0,0),[3,1]] == [DiskBasis(1)[(0,0),j] for j in (3,1)]
+            @test_throws BoundsError DiskBasis(1)[(1.0,1.0),1:5]
+        end
     end
 
     @testset "bubbles" begin
@@ -40,6 +57,21 @@ end
             @test eltype(W) == ComplexF64
             @test W[𝐱,1:5] ≈ (1-r^2) * r^abs(m) * exp(im*m*θ) * jacobip.(0:4, 1, abs(m), 2r^2-1)
             @test isapproxdiagonal([sum(expand(Zernike(), 𝐱 -> ((conj(W[𝐱, k]) *  W[𝐱, j] / (1-norm(𝐱)^2))))) for k=1:5, j=1:5])
+        end
+
+        @testset "conversion to weighted" begin
+            # entries are indexed one at a time as indexing some of the conversions by ranges hits a
+            # method ambiguity of LazyArrays.arguments
+            for m in (-2, 0, 3), a in (0, 1), b in (0, 1, 2)
+                Q, W = DiskBasis(m, a), Weighted(DiskBasis(m, b))
+                L = Q \ W
+                @test transpose([L[k,j] for k=1:5+b, j=1:5]) * Q[𝐱,1:5+b] ≈ W[𝐱,1:5]
+            end
+            for m in (-2, 0, 3), b in (0, 1, 2)
+                W, P = Weighted(DiskBasis(m, b)), DiskBasis(m)
+                @test grammatrix(W)[1:5,1:5] ≈ [sum(W[𝐲,k]'W[𝐲,j] for 𝐲 in UnitDisk()) for k=1:5, j=1:5]
+                @test (W'P)[1:5,1:5] ≈ [sum(W[𝐲,k]'P[𝐲,j] for 𝐲 in UnitDisk()) for k=1:5, j=1:5]
+            end
         end
     end
 
