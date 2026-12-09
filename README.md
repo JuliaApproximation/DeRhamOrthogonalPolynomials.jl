@@ -16,8 +16,8 @@ Currently supported:
 - **Disk**: Fourier mode-by-mode scalar bases (`DiskBasis`), vector bases (`DiskVector`), curl-free bases (`DiskCurlFree`) and the
   weighted curl-free/co-curl-free decomposition (`DiskWeightedCurlFree`, `DiskCoWeightedCurlFree`), with `grad`, `curl` and `rotgrad`.
 - **Ball**: `BallBasis` and vector Zernike polynomials (`vectorzernike`).
-- **Periodic cylinder**: scalar bases (`PeriodicCylinderBasis`), vector bases (`PeriodicCylinderVector`) and curl-free bases
-  (`PeriodicCylinderCurlFree`), with `grad`, `curl` and `divergence`.
+- **Periodic cylinder**: scalar bases (`PeriodicCylinderBasis`), vector bases (`PeriodicCylinderVector`), curl-free bases
+  (`PeriodicCylinderCurlFree`) and divergence-free bases (`PeriodicCylinderDivergenceFree`), with `grad`, `curl` and `divergence`.
 - **Vector Jacobi polynomials** on `[0,1]` (`VectorJacobi`, `vectorjacobip`).
 
 ## Example
