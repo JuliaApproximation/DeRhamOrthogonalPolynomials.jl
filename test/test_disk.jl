@@ -56,14 +56,23 @@ end
                 VP = V .* P
                 @test VP[𝐱,1:10] ≈ V[𝐱] * P[𝐱,1:10]
                 @test bandwidths(P \ VP) == (4,4)
+                # V commutes with the weight, so V .* Weighted(P) == Weighted(P) * (P \ VP)
+                W = Weighted(P)
+                VW = V .* W
+                @test VW[𝐱,1:10] ≈ V[𝐱] * W[𝐱,1:10]
+                @test (W \ VW)[1:10,1:10] == (P \ VP)[1:10,1:10]
             end
             # e.g. <P, V*P> is computed via the multiplication operator
             V, P = DiskBasis(0) * [randn(ComplexF64, 4); zeros(∞)], DiskBasis(2)
             @test (P'*(V .* P))[1:5,1:5] ≈ [sum(P[𝐲,k]' * V[𝐲] * P[𝐲,j] for 𝐲 in UnitDisk()) for k=1:5, j=1:5]
+            W = Weighted(DiskBasis(2, 1))
+            @test (W'*(V .* W))[1:5,1:5] ≈ [sum(W[𝐲,k]' * V[𝐲] * W[𝐲,j] for 𝐲 in UnitDisk()) for k=1:5, j=1:5]
             # multiplying by a function that is not radial remains a lazy broadcast
             V = DiskBasis(1) * [randn(4); zeros(∞)]
             @test V .* P isa BroadcastQuasiMatrix
             @test (V .* P)[𝐱,1:5] ≈ V[𝐱] * P[𝐱,1:5]
+            @test V .* W isa BroadcastQuasiMatrix
+            @test (V .* W)[𝐱,1:5] ≈ V[𝐱] * W[𝐱,1:5]
         end
     end
 

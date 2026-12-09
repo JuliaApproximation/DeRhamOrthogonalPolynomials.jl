@@ -61,7 +61,7 @@ function cloak(F, V, ts=(0, 1))
         n = length(𝐟) - 1
         W, P = Weighted(DiskBasis(m, 1)), DiskBasis(m)
         L = (P\W)[1:(n+1), 1:n]
-        A = L' * radialgram(m, m, abs(m), V, ts, n+1) * L - (grad(W)'grad(W))[1:n, 1:n] # <W, VW> - <∇W, ∇W>
+        A = (W' * (V .* W))[1:n,1:n] - (grad(W)'grad(W))[1:n, 1:n] # <W, VW> - <∇W, ∇W>
         b = (W'P)[1:n, 1:(n+1)] * 𝐟 # <W, f>
         U[1:(n+1), j] = L * (A \ b)
     end
@@ -72,14 +72,19 @@ end
 
 # A manufactured solution, for a smooth V
 
-V = t -> 20 + 10tanh(4(t - 0.3))
-u = 𝐱 -> (t=sum(abs2, 𝐱); (1 - t) * (exp(𝐱[1] + im*𝐱[2]/2) * cos(3t) + (𝐱[1] - im*𝐱[2])^3)) # u = 0 on r = 1
-f = 𝐱 -> Δ(u, 𝐱) + V(sum(abs2, 𝐱)) * u(𝐱)
-
 N = 61
 g = zernikegrid(N)
-U = cloak(ComplexZernikeTransform(N) * f.(g), V)
-@test ComplexZernikeITransform(N) * U ≈ u.(g)
+Vf = 𝐱 -> 20 + 10tanh(4(norm(𝐱)^2 - 0.3))
+V = DiskBasis(0)[:,axes(g,1)]complexzerniketransform(Vf.(g))[:,1]
+@test V[(0.1,0.2)] ≈ Vf((0.1,0.2))
+
+u = 𝐱 -> (t=sum(abs2, 𝐱); (1 - t) * (exp(𝐱[1] + im*𝐱[2]/2) * cos(3t) + (𝐱[1] - im*𝐱[2])^3)) # u = 0 on r = 1
+f = 𝐱 -> Δ(u, 𝐱) + Vf(𝐱) * u(𝐱)
+
+F = complexzerniketransform(f.(g))
+
+@time U = cloak(F, V);
+@test complexzernikeitransform(U) ≈ u.(g)
 
 # Layered disk: for V₂ = s₂², V₁ = s₁² constant, f = 0 and g = Σ g_m exp(im*m*θ), mode m of the exact solution is
 # a J_m(s₂r) in r < ρ and b J_m(s₁r) + c Y_m(s₁r) in ρ < r < 1. As u'' jumps at r = ρ, the error decreases
