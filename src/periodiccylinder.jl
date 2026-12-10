@@ -218,6 +218,116 @@ end
 
 
 ######
+# DivergenceFree
+######
+
+"""
+    PeriodicCylinderDivergenceFree(m, k, a=0)
+
+is a basis of the divergence-free vector fields on the periodic cylinder in the span of `PeriodicCylinderVector(m, k, (a+1,a,a+1))`,
+which includes the curl of `PeriodicCylinderVector(m, k, (a,a+1,a))`. When `k ≠ 0` the elements are
+`[𝐮; im*divergence(𝐮)/k] * exp(im*k*z)`, that is, the curl of `[R'𝐮/(im*k); 0] * exp(im*k*z)`, for `𝐮` in `DiskVector(m, (a,a+1))`,
+where `R = [0 -1; 1 0]`. When `k == 0` the divergence of `𝐮` must vanish, so the elements are instead `[R*∇p; 0]` for `∇p`
+in `DiskCurlFree(m, a)` and `[0; 0; q]` for `q` in `DiskBasis(m, a+1)`, interlaced so that the degrees match the blocks of
+`DiskVector(m)`: when `m ≠ 0` the first element is `[R*∇p; 0]`, and when `m == 0` it is `[0; 0; q]`.
+"""
+struct PeriodicCylinderDivergenceFree{T} <: Basis{SVector{3,Complex{T}}}
+    m::Int
+    k::Int
+    a::Int
+end
+
+PeriodicCylinderDivergenceFree{T}(m::Integer, k::Integer) where T = PeriodicCylinderDivergenceFree{T}(m, k, 0)
+PeriodicCylinderDivergenceFree(m::Integer, k::Integer, a...) = PeriodicCylinderDivergenceFree{Float64}(m, k, a...)
+
+diskvector(D::PeriodicCylinderDivergenceFree{T}) where T = DiskVector{T}(D.m, (D.a,D.a+1))
+
+PeriodicCylinderVector{T}(D::PeriodicCylinderDivergenceFree) where T = PeriodicCylinderVector{T}(D.m, D.k, (D.a+1,D.a,D.a+1))
+PeriodicCylinderVector(D::PeriodicCylinderDivergenceFree{T}) where T = PeriodicCylinderVector{T}(D)
+
+axes(D::PeriodicCylinderDivergenceFree{T}) where T = (Inclusion(periodiccylinder(T)), axes(diskvector(D),2))
+==(A::PeriodicCylinderDivergenceFree, B::PeriodicCylinderDivergenceFree) = A.m == B.m && A.k == B.k && A.a == B.a
+# methods returning a constant are compiled without running their body, so are never counted as covered
+==(::PeriodicCylinderDivergenceFree, ::PeriodicCylinderVector) = false # COV_EXCL_LINE
+==(::PeriodicCylinderVector, ::PeriodicCylinderDivergenceFree) = false # COV_EXCL_LINE
+
+function getindex(D::PeriodicCylinderDivergenceFree, 𝐱::SVector{3}, j::Int)
+    @boundscheck checkbounds(D, 𝐱, j)
+    Base.unsafe_getindex(D, 𝐱, j)
+end
+
+function Base.unsafe_getindex(D::PeriodicCylinderDivergenceFree{T}, (x,y,z)::SVector{3}, j::Int) where T
+    (; m, k, a) = D
+    𝐲 = SVector(x,y)
+    if iszero(k)
+        # when m ≠ 0 the odd elements are [R*∇p; 0] and the even elements are [0; 0; q], and vice versa when m == 0
+        J = (j+1)÷2 # the index within the [R*∇p; 0] or [0; 0; q] elements
+        if isodd(j) == iszero(m)
+            SVector(0, 0, zernike(m, J-1, a+1, 𝐲)) # DiskBasis(m, a+1)[𝐲, J]
+        else
+            ∇p = zernikegrad(m, J-!iszero(m), a, 𝐲) # DiskCurlFree(m, a)[𝐲, J]
+            SVector(-∇p[2], ∇p[1], 0)
+        end
+    else
+        Jj = findblockindex(axes(D,2), j)
+        𝐮 = diskvector(D)[𝐲, Jj]
+        # divergence(𝐮) is a multiple of the element K of DiskBasis(m, a+1), and vanishes when K == 0
+        K = Int(block(Jj)) - !iszero(m)
+        divu = iszero(K) ? zero(eltype(𝐮)) : diskdivergencematrix(T, m, a)[K, j] * zernike(m, K-1, a+1, 𝐲)
+        SVector(𝐮..., im*divu/k)
+    end * exp(im*k*z)
+end
+
+# When k == 0, (E_h, E_q) map the coefficients in PeriodicCylinderDivergenceFree(m, 0, a) to those of
+# the [R*∇p; 0] elements, that is, in R*DiskCurlFree(m, a), and of the [0; 0; q] elements, that is, in DiskBasis(m, a+1).
+function _divergencefreeselection(::Type{T}, m) where T
+    ax = axes(DiskVector{T}(m), 2)
+    sz = (unitblocks(oneto(∞)), ax)
+    data(row...) = BlockedMatrix(Vcat(row...), (OneTo(length(row)), ax))
+    if iszero(m)
+        # block J is ([0; 0; q_J], [R*∇p_J; 0])
+        E_h = _BandedBlockBandedMatrix(data(Ones{T}(1,∞)), sz, (0,0), (-1,1))
+        E_q = _BandedBlockBandedMatrix(data(Ones{T}(1,∞)), sz, (0,0), (0,0))
+    else
+        # block 1 is [R*∇p_1; 0] and block J ≥ 2 is ([0; 0; q_{J-1}], [R*∇p_J; 0])
+        E_h = _BandedBlockBandedMatrix(data(Ones{T}(1,∞), Vcat(one(T), Zeros{T}(∞))'), sz, (0,0), (0,1))
+        E_q = _BandedBlockBandedMatrix(data(Ones{T}(1,∞)), sz, (-1,1), (0,0))
+    end
+    E_h, E_q
+end
+
+function \(V::PeriodicCylinderVector, D::PeriodicCylinderDivergenceFree{T}) where T
+    @assert V.k == D.k
+    W = PeriodicCylinderVector(D)
+    V == W || return (V \ W) * (W \ D)
+    (; m, k, a) = D
+    if iszero(k)
+        # R*DiskCurlFree(m, a) == DiskVector(m, (a,a+1)) * diskrotmatrix(T, m) * diskcurlfreetovectormatrix(T, m, a)
+        E_h, E_q = _divergencefreeselection(T, m)
+        BlockInterlace(diskrotmatrix(T, m) * diskcurlfreetovectormatrix(T, m, a) * E_h, E_q; dims=1)
+    else
+        BlockInterlace(Eye{T}((axes(D,2),)), (im/k) * diskdivergencematrix(T, m, a); dims=1)
+    end
+end
+
+# the conversion is exact, so V \ (D * c) is simplified to (V \ D) * c instead of computed via a transform
+LazyArrays.simplifiable(::typeof(\), ::PeriodicCylinderVector, ::PeriodicCylinderDivergenceFree) = Val(true)
+
+"""
+    grammatrix(D::PeriodicCylinderDivergenceFree)
+
+is the (unweighted) Gram matrix of `D = PeriodicCylinderDivergenceFree(m, k, -1)`, computed via the conversion to
+`PeriodicCylinderVector(m, k, (0,-1,0))`. Other values of `a` are not supported.
+"""
+function grammatrix(D::PeriodicCylinderDivergenceFree)
+    D.a == -1 || throw(ArgumentError("grammatrix(::PeriodicCylinderDivergenceFree) is only supported for a = -1, got a = $(D.a)"))
+    V = PeriodicCylinderVector(D)
+    R = V \ D
+    R' * grammatrix(V) * R
+end
+
+
+######
 # calculus
 ######
 
@@ -243,18 +353,26 @@ end
 
 represents the curl of `[𝐮; p] * exp(im*k*z)`, that is, `[im*k*R*𝐮 - R*∇p; curl(𝐮)] * exp(im*k*z)` where `R = [0 -1; 1 0]`.
 Supports `p` in `DiskBasis(m, a)` and `𝐮` in `DiskVector(m, (a+1,a))`, i.e., `PeriodicCylinderVector(m, k, (a,a+1,a))`,
-with the result expanded in `PeriodicCylinderVector(m, k, (a+1,a,a+1))`.
+with the result expanded in `PeriodicCylinderDivergenceFree(m, k, a)`, whose span is contained in that of `PeriodicCylinderVector(m, k, (a+1,a,a+1))`.
 """
 function curl(P::PeriodicCylinderVector{T}) where T
     (; scalar, vector, k) = P
     m, a = scalar.m, scalar.a
     @assert vector == DiskVector{T}(m, (a+1,a))
-    G = vector \ grad(scalar) # ∇p in DiskVector(m, (a+1,a))
-    C = coefficients(curl(vector)) # curl(𝐮) in DiskBasis(m, a+1)
-    R = diskrotmatrix(T, m) # R*𝐮 in DiskVector(m, (a,a+1))
-    PeriodicCylinderVector(DiskBasis{T}(m, a+1), DiskVector{T}(m, (a,a+1)), k) *
-        BlockInterlace(BlockInterlace(im*k*R, -R*G; dims=2),
-                       BlockInterlace(C, Zeros{T}((axes(C,1), axes(G,2))); dims=2); dims=1)
+    D = PeriodicCylinderDivergenceFree{T}(m, k, a)
+    if iszero(k)
+        # -R*∇p is expanded in the [R*∇p; 0] elements, shifted when m = 0 as the gradient of the constant vanishes,
+        # and curl(𝐮) in the [0; 0; q] elements
+        E_h, E_q = _divergencefreeselection(T, m)
+        C = coefficients(curl(vector)) # curl(𝐮) in DiskBasis(m, a+1)
+        G = iszero(m) ? -E_h' * unitblocks(OffDiagonal(Ones{T}(∞), 1)) : -E_h'
+        D * BlockInterlace(E_q' * C, G; dims=2)
+    else
+        # the elements are determined by their first two components, im*k*R*𝐮 - R*∇p
+        G = vector \ grad(scalar) # ∇p in DiskVector(m, (a+1,a))
+        R = diskrotmatrix(T, m) # R*𝐮 in DiskVector(m, (a,a+1))
+        D * BlockInterlace(im*k*R, -R*G; dims=2)
+    end
 end
 
 """

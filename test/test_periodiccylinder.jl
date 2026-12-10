@@ -132,6 +132,56 @@ using ContinuumArrays: basis, coefficients
         end
     end
 
+    @testset "DivergenceFree" begin
+        @test PeriodicCylinderDivergenceFree(1, 2) == PeriodicCylinderDivergenceFree{Float64}(1, 2, 0)
+        @test PeriodicCylinderDivergenceFree(1, 2) ≠ PeriodicCylinderDivergenceFree(2, 2)
+        @test PeriodicCylinderDivergenceFree(1, 2) ≠ PeriodicCylinderDivergenceFree(1, 3)
+        @test PeriodicCylinderDivergenceFree(1, 2) ≠ PeriodicCylinderDivergenceFree(1, 2, 1)
+        @test PeriodicCylinderDivergenceFree(1, 2) ≠ PeriodicCylinderVector(1, 2)
+        @test PeriodicCylinderVector(1, 2) ≠ PeriodicCylinderDivergenceFree(1, 2)
+
+        (x,y,z) = 𝐱 = SVector(0.1,0.2,0.3)
+        𝐲 = SVector(x,y)
+        for a = -1:1, m = -2:2, ω = -2:2
+            D = PeriodicCylinderDivergenceFree(m, ω, a)
+            V = PeriodicCylinderVector(m, ω, (a+1,a,a+1))
+            @test PeriodicCylinderVector(D) == V
+            @test axes(D) == (axes(V,1), axes(DiskVector(m),2))
+
+            if iszero(ω)
+                # the elements [R*∇p; 0] and [0; 0; q] are interlaced by degree
+                R∇p = [[-∇p[2]; ∇p[1]; 0] for ∇p in DiskCurlFree(m, a)[𝐲,1:5]]
+                q = [[0; 0; qⱼ] for qⱼ in DiskBasis(m, a+1)[𝐲,1:5]]
+                @test D[𝐱,1:2:10] ≈ (iszero(m) ? q : R∇p)
+                @test D[𝐱,2:2:10] ≈ (iszero(m) ? R∇p : q)
+            else
+                𝐔 = DiskVector(m, (a,a+1))
+                @test D[𝐱,1:10] ≈ [[𝐔[𝐲,j]; im*divergence(𝐔)[𝐲,j]/ω] * exp(im*ω*z) for j=1:10]
+            end
+            @test all(abs(fd_div(𝐳 -> PeriodicCylinderDivergenceFree{eltype(𝐳)}(m, ω, a)[𝐳,n], 𝐱)) ≤ 1E-10 for n=1:10)
+
+            # conversion to PeriodicCylinderVector(m, ω, (a+1,a,a+1)), and to other PeriodicCylinderVector via that
+            for W in (V, PeriodicCylinderVector(m, ω, (a+2,a+1,a+2)))
+                @test transpose((W \ D)[1:40,1:12]) * W[𝐱,1:40] ≈ D[𝐱,1:12]
+            end
+            @test_throws AssertionError PeriodicCylinderVector(m, ω+1, (a+1,a,a+1)) \ D
+
+            # the curl of PeriodicCylinderVector(m, ω, (a,a+1,a)) is expanded in D, and expansions are converted without a transform
+            P = PeriodicCylinderVector(m, ω, (a,a+1,a))
+            @test basis(curl(P)) == D
+            @test all(norm(fd_curl(𝐳 -> PeriodicCylinderVector{eltype(𝐳)}(m, ω, (a,a+1,a))[𝐳,n], 𝐱) - curl(P)[𝐱,n]) ≤ 1E-10 for n=1:10)
+            f = P * [1:8; zeros(∞)]
+            @test (V * (V \ curl(f)))[𝐱] ≈ curl(f)[𝐱] ≈ fd_curl(𝐳 -> (PeriodicCylinderVector{eltype(𝐳)}(m, ω, (a,a+1,a))[:,1:8] * (1:8))[𝐳], 𝐱)
+
+            # the integrands below are independent of z, so we only integrate over the disk
+            if a == -1
+                @test (D'D)[1:3,1:3] ≈ 2π*[sum(D[[𝐲;z],k]'D[[𝐲;z],j] for 𝐲 in UnitDisk()) for k=1:3, j=1:3]
+            else
+                @test_throws ArgumentError D'D
+            end
+        end
+    end
+
     @testset "curl" begin
         𝐱 = SVector(0.1,0.2,0.3)
         for m = -1:2, ω = -2:3
@@ -156,8 +206,8 @@ using ContinuumArrays: basis, coefficients
                 @test fd_div(𝐱 -> PeriodicCylinderVector{eltype(𝐱)}(m, ω, (0,-1,0))[𝐱,n], 𝐱) ≈ D[𝐱,n] atol=1E-10
             end
             C = curl(PeriodicCylinderVector(m, ω, (-1,0,-1)))
-            @test basis(C) == W
-            @test norm((coefficients(D) * coefficients(C))[1:20,1:10]) ≤ 1E-10 # divergence ∘ curl == 0
+            @test PeriodicCylinderVector(basis(C)) == W
+            @test norm((coefficients(D) * (W \ basis(C)) * coefficients(C))[1:20,1:10]) ≤ 1E-10 # divergence ∘ curl == 0
             @test (D'D)[1:3,1:3] ≈ [sum(sum(D[[𝐱;z],k]'D[[𝐱;z],j] for 𝐱 in UnitDisk()) for z in 0..2π) for k=1:3, j=1:3]
         end
         @test_throws AssertionError divergence(PeriodicCylinderVector(1, 1)) # 𝐮 must be in DiskVector(m, (a,a+1))
