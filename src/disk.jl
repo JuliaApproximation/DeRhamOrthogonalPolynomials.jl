@@ -170,6 +170,18 @@ end
     L' * grammatrix(Q) * R
 end
 
+# V = DiskBasis(0, b) * c is the radial function v(2r^2-1) for v = Jacobi(b, 0) * c, and DiskBasis(m, a) is
+# h_m(𝐱) * P(2r^2-1) for P = Jacobi(a, |m|), so V .* DiskBasis(m, a) == DiskBasis(m, a) * v(X) for X = jacobimatrix(P),
+# where v(X) is computed with operator-valued Clenshaw, as for v .* P in ClassicalOrthogonalPolynomials.
+function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(*), V::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskBasis,AbstractVector}}, P::DiskBasis{T}) where T
+    Q, c = arguments(V)
+    # otherwise V .* P is not in the span of P, so we keep the lazy broadcast
+    iszero(Q.m) || return layout_broadcasted(map(MemoryLayout, (V, P)), *, V, P)
+    axes(V,1) == axes(P,1) || throw(DimensionMismatch())
+    # X is blocked so that v(X) has the axes of P (rather than wrapping v(X), which hides that it is a Clenshaw from its views)
+    X = unitblocks(jacobimatrix(Jacobi{T}(P.a, abs(P.m))))
+    P * Clenshaw(Vector(paddeddata(c)), recurrencecoefficients(Jacobi{T}(Q.a, 0))..., X)
+end
 
 
 struct DiskVector{T} <:AbstractHyperBallVector{2,T}

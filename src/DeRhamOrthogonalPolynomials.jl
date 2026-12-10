@@ -14,6 +14,7 @@ using InfiniteArrays: OneToInf
 using BlockBandedMatrices: _BandedBlockBandedMatrix
 import ContinuumArrays: @simplify, ExpansionLayout, grid, AffineMap, plan_transform
 import QuasiArrays: _getindex
+using QuasiArrays: LazyQuasiArrayStyle, layout_broadcasted
 using LazyArrays: ApplyLayout, arguments
 using LazyBandedMatrices: _blockinterlace_axes, BlockBroadcastVector
 using LinearAlgebra: norm_sqr

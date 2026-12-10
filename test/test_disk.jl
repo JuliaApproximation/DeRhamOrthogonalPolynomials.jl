@@ -1,6 +1,7 @@
 using DeRhamOrthogonalPolynomials, ClassicalOrthogonalPolynomials, StaticArrays, BlockArrays, LinearAlgebra, HarmonicOrthogonalPolynomials, ArrayLayouts, Test
 using ContinuumArrays: basis
-using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
+using BandedMatrices: bandwidths
+using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix, BroadcastQuasiMatrix
 
 function harmonicpart(f)
     c = transform(Laurent(), θ -> f[RadialCoordinate(1,θ)])
@@ -46,6 +47,32 @@ end
             @test @inferred(P[(0.1,0.2),1:20]) == [P[(0.1,0.2),j] for j in 1:20] ≈ P[SVector(0.1,0.2),1:20]
             @test DiskBasis(1)[(0,0),[3,1]] == [DiskBasis(1)[(0,0),j] for j in (3,1)]
             @test_throws BoundsError DiskBasis(1)[(1.0,1.0),1:5]
+        end
+
+        @testset "multiplication by a radial function" begin
+            𝐱 = SVector(0.1,0.2)
+            for b in (-1, 0, 1), a in (-1, 0, 1), m in -3:3
+                V, P = DiskBasis(0, b) * [randn(5); zeros(∞)], DiskBasis(m, a)
+                VP = V .* P
+                @test VP[𝐱,1:10] ≈ V[𝐱] * P[𝐱,1:10]
+                @test bandwidths(P \ VP) == (4,4)
+                # V commutes with the weight, so V .* Weighted(P) == Weighted(P) * (P \ VP)
+                W = Weighted(P)
+                VW = V .* W
+                @test VW[𝐱,1:10] ≈ V[𝐱] * W[𝐱,1:10]
+                @test (W \ VW)[1:10,1:10] ≈ (P \ VP)[1:10,1:10] # W is complex so differs in rounding from P
+            end
+            # e.g. <P, V*P> is computed via the multiplication operator
+            V, P = DiskBasis(0) * [randn(ComplexF64, 4); zeros(∞)], DiskBasis(2)
+            @test (P'*(V .* P))[1:5,1:5] ≈ [sum(P[𝐲,k]' * V[𝐲] * P[𝐲,j] for 𝐲 in UnitDisk()) for k=1:5, j=1:5]
+            W = Weighted(DiskBasis(2, 1))
+            @test (W'*(V .* W))[1:5,1:5] ≈ [sum(W[𝐲,k]' * V[𝐲] * W[𝐲,j] for 𝐲 in UnitDisk()) for k=1:5, j=1:5]
+            # multiplying by a function that is not radial remains a lazy broadcast
+            V = DiskBasis(1) * [randn(4); zeros(∞)]
+            @test V .* P isa BroadcastQuasiMatrix
+            @test (V .* P)[𝐱,1:5] ≈ V[𝐱] * P[𝐱,1:5]
+            @test V .* W isa BroadcastQuasiMatrix
+            @test (V .* W)[𝐱,1:5] ≈ V[𝐱] * W[𝐱,1:5]
         end
     end
 
