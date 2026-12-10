@@ -354,11 +354,11 @@ plan_transform(E::EquivariantDiskMatrix{T}, (n,)::Tuple{Int}, dims=1) where T =
 """
     periodiccylindergrid([T,] N, M)
 
-is the grid of points `SVector(x, y, z)` for `(x,y)` in `zernikegrid(N)` and `z` in `grid(Laurent(), M)`, that is, `M`
-equispaced points in `[0, 2π)`, as used by `PeriodicCylinderVectorPlan(N, M)`.
+is the grid of points `CylindricalCoordinate(r, θ, z)` for `RadialCoordinate(r, θ)` in `zernikegrid(N)` and `z` in
+`grid(Laurent(), M)`, that is, `M` equispaced points in `[0, 2π)`, as used by `PeriodicCylinderVectorPlan(N, M)`.
 """
 periodiccylindergrid(::Type{T}, N::Integer, M::Integer) where T<:Real =
-    [SVector{3,T}(𝐱[1], 𝐱[2], z) for 𝐱 in zernikegrid(T, N), z in grid(Laurent{Complex{T}}(), M)]
+    [CylindricalCoordinate{T}(𝐫, z) for 𝐫 in zernikegrid(T, N), z in grid(Laurent{Complex{T}}(), M)]
 periodiccylindergrid(N::Integer, M::Integer) = periodiccylindergrid(Float64, N, M)
 
 # total degree of the j-th element of DiskBasis(m, a)
