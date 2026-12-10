@@ -70,10 +70,39 @@ function disk2diskvector(F₁::AbstractMatrix, F₂::AbstractMatrix)
     G
 end
 
-"""
-    DiskVectorPlan(N, 𝐚=(0,0); weighted=false)
+# dims lists the dimensions of the rows and columns of the slices that the plans act on
+function _checkslicedims(dims, nd=typemax(Int))
+    dims isa NTuple{2,Int} && allunique(dims) && all(d -> 1 ≤ d ≤ nd, dims) ||
+        throw(ArgumentError("dims must be a pair of distinct dimensions of the array, such as (1,2) or (1,3), got $dims"))
+    dims
+end
 
-transforms from `zernikegrid(N)` to the coefficients in `DiskVector(m, 𝐚)` for all `m`
+# applies f, which maps matrices to matrices, to the slices of A with rows along dims[1] and columns along dims[2],
+# e.g. to A[:,k,:] for every k when dims = (1,3). The slices of the result are the values of f.
+function _mapslices(f, A::AbstractArray, dims::NTuple{2,Int})
+    _checkslicedims(dims, ndims(A))
+    ndims(A) == 2 && dims == (1,2) && return f(A)
+    rest = Tuple(k for k in 1:ndims(A) if k ∉ dims)
+    perm = (dims..., rest...)
+    B = reshape(permutedims(A, perm), size(A, dims[1]), size(A, dims[2]), :)
+    G = stack(f(B[:,:,k]) for k in axes(B,3))
+    permutedims(reshape(G, size(G,1), size(G,2), map(k -> size(A,k), rest)...), invperm(perm))
+end
+
+# zernikegrid(N) is n × (4n-3) for n = N ÷ 2 + 1, which DiskVectorPlan(2n-1) resolves exactly
+function _zernikegriddegree((n, m)::NTuple{2,Int})
+    m == 4n-3 || throw(DimensionMismatch("the slices must be n × (4n-3), the size of zernikegrid(2n-1), got $n × $m"))
+    2n-1
+end
+
+"""
+    DiskVectorPlan(N, 𝐚=(0,0); weighted=false, dims=(1,2))
+
+transforms from `zernikegrid(N)` to the coefficients in `DiskVector(m, 𝐚)` for all `m`.
+
+The plan acts on the slices of an array spanned by `dims`, with the rows along `dims[1]` and the columns along
+`dims[2]`: for example, `dims = (1,3)` transforms `F[:,k,:]` for every `k`, and the result has the coefficients
+of `F[:,k,:]` in `G[:,k,:]`. See also [`plan_diskvectortransform`](@ref), which determines `N` from the array.
 """
 struct DiskVectorPlan{T,PLAN,CONV}
     plan::PLAN
@@ -81,18 +110,32 @@ struct DiskVectorPlan{T,PLAN,CONV}
     𝐚::NTuple{2,Int}
     weighted::Bool
     R::CONV
+    dims::NTuple{2,Int}
 end
 
-function DiskVectorPlan{T}(N::Integer, 𝐚::NTuple{2,Integer}; weighted::Bool=false) where T<:Real
+function DiskVectorPlan{T}(N::Integer, 𝐚::NTuple{2,Integer}; weighted::Bool=false, dims=(1,2)) where T<:Real
     a = _diskvectorplanweight(𝐚, weighted)
     pl = ComplexZernikeTransform{T}(N, a)
     R = _diskvectorconversions(T, 𝐚, weighted, N)
-    DiskVectorPlan{T,typeof(pl),typeof(R)}(pl, N, 𝐚, weighted, R)
+    DiskVectorPlan{T,typeof(pl),typeof(R)}(pl, N, 𝐚, weighted, R, _checkslicedims(dims))
 end
 DiskVectorPlan{T}(N::Integer, a::Integer=0; kws...) where T<:Real = DiskVectorPlan{T}(N, (a,a); kws...)
 DiskVectorPlan(N::Integer, 𝐚=0; kws...) = DiskVectorPlan{Float64}(N, 𝐚; kws...)
 
-function *(P::DiskVectorPlan, F::AbstractMatrix{<:StaticVector{2}})
+"""
+    plan_diskvectortransform(F, 𝐚=(0,0); weighted=false, dims=(1,2))
+
+plans the transform from values of a vector field on `zernikegrid(N)` to its coefficients in `DiskVector(m, 𝐚)`
+for all `m`, that is, the `DiskVectorPlan(N, 𝐚; weighted, dims)` whose slices have the size of those of `F`.
+As for the plans in FastTransforms, `dims` lists the dimensions of the rows and columns of the slices, which must be
+`n × (4n-3)`, the size of `zernikegrid(2n-1)`: for example, `dims = (1,3)` transforms `F[:,k,:]` for every `k`.
+"""
+plan_diskvectortransform(F::AbstractArray{V}, 𝐚=0; dims=(1,2), kws...) where V<:StaticVector{2} =
+    DiskVectorPlan{float(real(eltype(V)))}(_zernikegriddegree(map(k -> size(F,k), _checkslicedims(dims, ndims(F)))), 𝐚; dims, kws...)
+
+*(P::DiskVectorPlan, F::AbstractArray{<:StaticVector{2}}) = _mapslices(F -> _diskvectortransform(P, F), F, P.dims)
+
+function _diskvectortransform(P::DiskVectorPlan, F::AbstractMatrix)
     G = disk2diskvector(P.plan * getindex.(F, 1), P.plan * getindex.(F, 2))
     for j in axes(G,2)
         m = _complexzernikemode(j)
@@ -144,29 +187,32 @@ function diskvector2disk(G::AbstractMatrix)
 end
 
 """
-    DiskVectorIPlan(N, 𝐚=(0,0); weighted=false)
+    DiskVectorIPlan(N, 𝐚=(0,0); weighted=false, dims=(1,2))
 
-is the inverse of `DiskVectorPlan(N, 𝐚; weighted)`, ignoring coefficients of degree above `2(N ÷ 2)`.
+is the inverse of `DiskVectorPlan(N, 𝐚; weighted, dims)`, ignoring coefficients of degree above `2(N ÷ 2)`.
 """
 struct DiskVectorIPlan{T,CONV}
     plan::ComplexZernikeITransform{T}
     𝐚::NTuple{2,Int}
     weighted::Bool
     R::CONV
+    dims::NTuple{2,Int}
 end
 
-function DiskVectorIPlan{T}(N::Integer, 𝐚::NTuple{2,Integer}; weighted::Bool=false) where T<:Real
+function DiskVectorIPlan{T}(N::Integer, 𝐚::NTuple{2,Integer}; weighted::Bool=false, dims=(1,2)) where T<:Real
     a = _diskvectorplanweight(𝐚, weighted)
-    DiskVectorIPlan(ComplexZernikeITransform{T}(N, a), 𝐚, weighted, _diskvectorconversions(T, 𝐚, weighted, N))
+    DiskVectorIPlan(ComplexZernikeITransform{T}(N, a), 𝐚, weighted, _diskvectorconversions(T, 𝐚, weighted, N), _checkslicedims(dims))
 end
 DiskVectorIPlan{T}(N::Integer, a::Integer=0; kws...) where T<:Real = DiskVectorIPlan{T}(N, (a,a); kws...)
 DiskVectorIPlan(N::Integer, 𝐚=0; kws...) = DiskVectorIPlan{Float64}(N, 𝐚; kws...)
 
 inv(P::DiskVectorPlan{T}) where T =
-    DiskVectorIPlan(inv(P.plan), P.𝐚, P.weighted, P.R)
-inv(P::DiskVectorIPlan{T}) where T = DiskVectorPlan{T}(P.plan.N, P.𝐚; weighted=P.weighted)
+    DiskVectorIPlan(inv(P.plan), P.𝐚, P.weighted, P.R, P.dims)
+inv(P::DiskVectorIPlan{T}) where T = DiskVectorPlan{T}(P.plan.N, P.𝐚; weighted=P.weighted, dims=P.dims)
 
-function *(P::DiskVectorIPlan, G::AbstractMatrix)
+*(P::DiskVectorIPlan, G::AbstractArray) = _mapslices(G -> _idiskvectortransform(P, G), G, P.dims)
+
+function _idiskvectortransform(P::DiskVectorIPlan, G::AbstractMatrix)
     # the coefficients of degree at most 2Ñ-2, in the 2Ñ × (4Ñ-1) layout of the plan
     Ñ = P.plan.N ÷ 2 + 1
     𝐰 = P.weighted ? P.𝐚 : (0,0)
@@ -399,7 +445,7 @@ function PeriodicCylinderVectorPlan{T}(N::Integer, M::Integer, (a,b,c)::NTuple{3
     a ≥ -1 || error("Not implemented for PeriodicCylinderVector with 𝐚 = $((a,b,c))")
     sz = size(zernikegrid(T, N))
     fourier = plan_transform(Laurent{Complex{T}}(), (sz..., M), 3)
-    vector = DiskVectorPlan{T}(N, (b,c))
+    vector = DiskVectorPlan{T}(N, (b,c); dims=(1,2))
     scalar = ComplexZernikeTransform{T}(N, max(a,0))
     R = _diskbasisconversions(T, a, sz...)
     PeriodicCylinderVectorPlan{T,typeof(fourier),typeof(vector),typeof(scalar),typeof(R)}(fourier, vector, scalar, R, N, M, (a,b,c))
@@ -410,15 +456,15 @@ function *(P::PeriodicCylinderVectorPlan{T}, F::AbstractArray{<:StaticVector{3},
     # the coefficients in z of each component, with slice l for k = (-1)^iseven(l) * l ÷ 2
     F₁,F₂,F₃ = (P.fourier * convert(Array{Complex{T}}, getindex.(F, i)) for i in 1:3)
     # for each slice, the coefficients in DiskVector(m, (b,c)) and in DiskBasis(m, max(a,0))
-    Vs = [P.vector * SVector.(F₁[:,:,l], F₂[:,:,l]) for l in axes(F₁,3)]
+    V = P.vector * SVector.(F₁, F₂)
     Ss = [P.scalar * F₃[:,:,l] for l in axes(F₃,3)]
     n = size(first(Ss),1) # there are 2n coefficients in DiskVector(m) and n in DiskBasis(m)
-    G = zeros(Complex{T}, 3n, size(first(Vs),2), P.M)
+    G = zeros(Complex{T}, 3n, size(V,2), P.M)
     for j in axes(G,2)
         m = _complexzernikemode(j)
         isvector = _periodiccylindervectorisvector(T, m, 3n)
         for l in axes(G,3)
-            G[isvector, j, l] = Vs[l][1:count(isvector), j]
+            G[isvector, j, l] = V[1:count(isvector), j, l]
             j ≤ size(Ss[l],2) || continue # otherwise |m| > N-1 so the coefficients in DiskBasis(m, a) vanish
             s = Ss[l][:,j]
             s[_diskbasisdegree.(m, eachindex(s)) .> P.N-1] .= 0
