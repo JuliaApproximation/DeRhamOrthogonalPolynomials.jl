@@ -308,3 +308,86 @@ plan_transform(E::EquivariantDiskMatrix{T}, (N,)::Tuple{Block{1}}, dims=1) where
     EquivariantDiskMatrixPlan{T}(DiskMatrixPlan{real(T)}(2Int(N)-1), last(axes(E,2)[N]))
 plan_transform(E::EquivariantDiskMatrix{T}, (n,)::Tuple{Int}, dims=1) where T =
     EquivariantDiskMatrixPlan{T}(DiskMatrixPlan{real(T)}(2Int(findblock(axes(E,2), n))-1), n)
+
+
+#####
+# Periodic cylinder transforms
+#####
+
+"""
+    periodiccylindergrid([T,] N, M)
+
+is the grid of points `SVector(x, y, z)` for `(x,y)` in `zernikegrid(N)` and `z` in `grid(Laurent(), M)`, that is, `M`
+equispaced points in `[0, 2π)`, as used by `PeriodicCylinderVectorPlan(N, M)`.
+"""
+periodiccylindergrid(::Type{T}, N::Integer, M::Integer) where T<:Real =
+    [SVector{3,T}(𝐱[1], 𝐱[2], z) for 𝐱 in zernikegrid(T, N), z in grid(Laurent{Complex{T}}(), M)]
+periodiccylindergrid(N::Integer, M::Integer) = periodiccylindergrid(Float64, N, M)
+
+# total degree of the j-th element of DiskBasis(m, a)
+_diskbasisdegree(m, j) = abs(m) + 2(j-1)
+
+# conversions from DiskBasis(m, a) to DiskBasis(m, max(a,0)) for each of the ncols columns of the n × ncols
+# ComplexZernikeTransform coefficients, which are in DiskBasis(m, b) for b ≥ 0
+function _diskbasisconversions(T, a, n, ncols)
+    b = max(a, 0)
+    a == b && return nothing
+    [UpperTriangular((DiskBasis{T}(m, b) \ DiskBasis{T}(m, a))[1:n,1:n]) for m in _complexzernikemode.(1:ncols)]
+end
+
+# whether each of the first n elements of PeriodicCylinderVector(m, k) is in DiskVector(m), rather than DiskBasis(m)
+function _periodiccylindervectorisvector(::Type{T}, m, n) where T
+    ax = axes(PeriodicCylinderVector{T}(m, 0), 2)
+    [isodd(Int(block(findblockindex(ax, r)))) for r in 1:n]
+end
+
+"""
+    PeriodicCylinderVectorPlan(N, M, 𝐚=(0,0,0))
+
+transforms from `periodiccylindergrid(N, M)` to the coefficients `G` in `PeriodicCylinderVector(m, k, 𝐚)` for all `m` and `k`,
+where `G[:,j,l]` are the coefficients for `m = (-1)^iseven(j) * j ÷ 2` and `k = (-1)^iseven(l) * l ÷ 2`.
+It is exact for fields of degree at most `N-1` in `(x,y)` and with `|k| ≤ (M-1) ÷ 2`.
+"""
+struct PeriodicCylinderVectorPlan{T,FOURIER,VECTOR,SCALAR,CONV}
+    fourier::FOURIER # Laurent transform in z
+    vector::VECTOR # DiskVectorPlan for the (x,y) components
+    scalar::SCALAR # ComplexZernikeTransform for the z component
+    R::CONV
+    N::Int
+    M::Int
+    𝐚::NTuple{3,Int}
+end
+
+function PeriodicCylinderVectorPlan{T}(N::Integer, M::Integer, (a,b,c)::NTuple{3,Integer}=(0,0,0)) where T<:Real
+    a ≥ -1 || error("Not implemented for PeriodicCylinderVector with 𝐚 = $((a,b,c))")
+    sz = size(zernikegrid(T, N))
+    fourier = plan_transform(Laurent{Complex{T}}(), (sz..., M), 3)
+    vector = DiskVectorPlan{T}(N, (b,c))
+    scalar = ComplexZernikeTransform{T}(N, max(a,0))
+    R = _diskbasisconversions(T, a, sz...)
+    PeriodicCylinderVectorPlan{T,typeof(fourier),typeof(vector),typeof(scalar),typeof(R)}(fourier, vector, scalar, R, N, M, (a,b,c))
+end
+PeriodicCylinderVectorPlan(N::Integer, M::Integer, 𝐚=(0,0,0)) = PeriodicCylinderVectorPlan{Float64}(N, M, 𝐚)
+
+function *(P::PeriodicCylinderVectorPlan{T}, F::AbstractArray{<:StaticVector{3},3}) where T
+    # the coefficients in z of each component, with slice l for k = (-1)^iseven(l) * l ÷ 2
+    F₁,F₂,F₃ = (P.fourier * convert(Array{Complex{T}}, getindex.(F, i)) for i in 1:3)
+    # for each slice, the coefficients in DiskVector(m, (b,c)) and in DiskBasis(m, max(a,0))
+    Vs = [P.vector * SVector.(F₁[:,:,l], F₂[:,:,l]) for l in axes(F₁,3)]
+    Ss = [P.scalar * F₃[:,:,l] for l in axes(F₃,3)]
+    n = size(first(Ss),1) # there are 2n coefficients in DiskVector(m) and n in DiskBasis(m)
+    G = zeros(Complex{T}, 3n, size(first(Vs),2), P.M)
+    for j in axes(G,2)
+        m = _complexzernikemode(j)
+        isvector = _periodiccylindervectorisvector(T, m, 3n)
+        for l in axes(G,3)
+            G[isvector, j, l] = Vs[l][1:count(isvector), j]
+            j ≤ size(Ss[l],2) || continue # otherwise |m| > N-1 so the coefficients in DiskBasis(m, a) vanish
+            s = Ss[l][:,j]
+            s[_diskbasisdegree.(m, eachindex(s)) .> P.N-1] .= 0
+            isnothing(P.R) || (s = P.R[j] \ s)
+            G[.!isvector, j, l] = s[1:count(!, isvector)]
+        end
+    end
+    G
+end

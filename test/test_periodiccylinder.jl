@@ -1,5 +1,8 @@
 using MultivariateOrthogonalPolynomials, DeRhamOrthogonalPolynomials, ClassicalOrthogonalPolynomials, StaticArrays, BlockArrays, LinearAlgebra, ContinuumArrays, Test
 using ContinuumArrays: basis, coefficients
+using BlockArrays: block
+using MultivariateOrthogonalPolynomials: zernikegrid
+using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _diskvectordegree, _diskbasisdegree
 
 
 @testset "PeriodicCylinder" begin
@@ -282,6 +285,51 @@ using ContinuumArrays: basis, coefficients
                     @test divergence(fₘ)[𝐱] ≈ fd_div(𝐲 -> (PeriodicCylinderVector{eltype(𝐲)}(m, ω, (0,-1,0))[:,axes(c,1)] * c)[𝐲], 𝐱)
                 end
             end
+        end
+    end
+
+    @testset "PeriodicCylinderVectorPlan" begin
+        @testset "grid" begin
+            𝐠, 𝐳 = periodiccylindergrid(7, 5), zernikegrid(7)
+            @test size(𝐠) == (size(𝐳)..., 5)
+            @test 𝐠[2,3,4] ≈ SVector(𝐳[2,3][1], 𝐳[2,3][2], 6π/5)
+            @test eltype(𝐠) == SVector{3,Float64}
+            @test eltype(periodiccylindergrid(Float32, 7, 5)) == SVector{3,Float32}
+        end
+
+        @testset "recovers every basis field: 𝐚=$𝐚, N=$N, M=$M" for 𝐚 in ((0,0,0), (1,1,1), (-1,0,1)), (N,M) in ((7,5), (8,6))
+            P = PeriodicCylinderVectorPlan(N, M, 𝐚)
+            𝐠 = periodiccylindergrid(N, M)
+            for l in 1:M, m in -N:N
+                V = PeriodicCylinderVector(m, _complexzernikemode(l), 𝐚)
+                isvector = [isodd(Int(block(findblockindex(axes(V,2), r)))) for r in 1:3N]
+                for r in 1:3N
+                    # the degree of the r-th element, which is in DiskVector(m) or DiskBasis(m)
+                    d = isvector[r] ? _diskvectordegree(m, count(isvector[1:r])) : _diskbasisdegree(m, count(!, isvector[1:r]))
+                    d ≤ N-1 || continue
+                    G = P * [V[𝐲, r] for 𝐲 in 𝐠]
+                    E = zeros(ComplexF64, size(G))
+                    E[r, _complexzernikecolumn(m), l] = 1
+                    @test G ≈ E atol=1e-12
+                end
+            end
+        end
+
+        @testset "smooth fields: 𝐚=$𝐚" for 𝐚 in ((0,0,0), (-1,0,1))
+            𝐟 = ((x,y,z),) -> SVector(exp(x*sin(y+1)) * cos(z), cos(exp(x)*(y+2)-1) + sin(2z), x*y*exp(cos(z)))
+            N, M = 25, 31
+            P = PeriodicCylinderVectorPlan(N, M, 𝐚)
+            𝐅 = 𝐟.(periodiccylindergrid(N, M))
+            G = P * 𝐅
+            𝐱 = SVector(0.1, 0.2, 0.3)
+            kr = axes(G,1)
+            @test sum(sum(PeriodicCylinderVector(_complexzernikemode(j), _complexzernikemode(l), 𝐚)[𝐱, kr] .* G[:,j,l]) for j in axes(G,2), l in axes(G,3)) ≈ 𝐟(𝐱)
+            @test P * (im*𝐅) ≈ im*G
+        end
+
+        @testset "unsupported parameters" begin
+            @test_throws ErrorException PeriodicCylinderVectorPlan(7, 5, (-2,0,0))
+            @test_throws ErrorException PeriodicCylinderVectorPlan(7, 5, (0,2,0))
         end
     end
 end

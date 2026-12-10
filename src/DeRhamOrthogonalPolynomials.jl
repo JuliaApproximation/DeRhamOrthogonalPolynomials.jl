@@ -1,7 +1,7 @@
 module DeRhamOrthogonalPolynomials
 
 using ClassicalOrthogonalPolynomials, QuasiArrays, LinearAlgebra, StaticArrays, BlockArrays, HarmonicOrthogonalPolynomials, MultivariateOrthogonalPolynomials, LazyArrays, FillArrays, LazyBandedMatrices, InfiniteArrays, BlockBandedMatrices, ContinuumArrays, DomainSets, Infinities, ArrayLayouts
-using MultivariateOrthogonalPolynomials: ModalTrav, ComplexZernikeITransform, ComplexZernikeTransform
+using MultivariateOrthogonalPolynomials: ModalTrav, ComplexZernikeITransform, ComplexZernikeTransform, zernikegrid
 using ClassicalOrthogonalPolynomials: Clenshaw, recurrencecoefficients, polynomialtype
 using LazyArrays: paddeddata
 
@@ -25,7 +25,7 @@ export DiskVector, DiskMatrix, EquivariantDiskMatrix, DiskVectorPlan, DiskVector
             DiskBasis, DiskCurlFree, DiskWeightedCurlFree, DiskCoWeightedCurlFree
 export DiskMatrixPlan, DiskMatrixIPlan, disk2diskmatrix, diskmatrix2disk, equivariantmultiplication
 export VectorJacobi, vectorjacobip, VectorJacobiWeight, UnitDisk
-export PeriodicCylinderBasis, PeriodicCylinderVector, PeriodicCylinderCurlFree, PeriodicCylinderDivergenceFree
+export PeriodicCylinderBasis, PeriodicCylinderVector, PeriodicCylinderCurlFree, PeriodicCylinderDivergenceFree, PeriodicCylinderVectorPlan, periodiccylindergrid
 export BallBasis, BallZernikeWeight, BallVector, BallVectorWeight, vectorzernike
 
 include("vectorjacobi.jl")
