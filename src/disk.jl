@@ -852,3 +852,21 @@ function divergence(𝐏::DiskVector{T}) where T
     C = curl(DiskVector{T}(m, (a+1,a)))
     basis(C) * (coefficients(C) * diskrotmatrix(T, m))
 end
+
+"""
+    diskdivergencematrix(T, m, a)
+
+gives the coefficients of the divergence of `DiskVector(m, (a,a+1))` in `DiskBasis(m, a+1)`, that is,
+the same matrix as `coefficients(divergence(DiskVector(m, (a,a+1))))` but as a block-banded matrix.
+Block `J` of `DiskVector(m, (a,a+1))` has divergence a multiple of the element `J-1` of `DiskBasis(m, a+1)` when `m ≠ 0`
+and of the element `J` when `m == 0`.
+"""
+function diskdivergencematrix(::Type{T}, m, a) where T
+    if iszero(m)
+        # div([x,y] * P_j^(a,1)(2r²-1)) = 2(j+1) * P_j^(a+1,0)(2r²-1) and [-y,x] * P_j^(a+1,1)(2r²-1) is divergence-free
+        transpose(_BandedBlockBandedMatrix(unitblocks(convert(T,2):2:∞)', BlockedOneTo(2:2:∞), (0,0), (0,0)))
+    else
+        # as in divergence(::DiskVector), with (sign(m)*im) * (-im*sign(m)) == 1
+        laddercurlmatrix(T, a, abs(m)-1)
+    end
+end
