@@ -3,6 +3,7 @@ using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _
 using DeRhamOrthogonalPolynomials: _diskmatrixdegree, _complexzernikecolumn, equivariantjacobimatrix
 using MultivariateOrthogonalPolynomials: ModalTrav, zernikegrid
 using ContinuumArrays: plan_grid_transform, plan_transform, grid
+using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
 
 @testset "transforms" begin
     @testset "DiskVector transform" begin
@@ -640,7 +641,8 @@ using ContinuumArrays: plan_grid_transform, plan_transform, grid
             @test transform(P, g)[1:20] ≈ c[1:20]
             @test expand(P, g)[𝐱] ≈ g(𝐱)
             @test P[:, 1:30] \ g.(axes(P,1)) == P[:, Block.(1:15)] \ g.(axes(P,1))
-            # the values of 𝐲 -> 𝐲 are RadialCoordinate
+            # the values of 𝐲 -> 𝐲 are RadialCoordinate, which is allowed as DiskVector is not promoted
+            @test convert(AbstractQuasiMatrix{StaticVector{2}}, P) ≡ convert(AbstractQuasiArray{SVector{2,Float64}}, P) ≡ P
             @test expand(P, 𝐲 -> 𝐲)[𝐱] ≈ 𝐱
             @test (P \ (𝐲 -> 𝐲).(axes(P,1)))[1:5] ≈ [1; zeros(4)]
             @test (P \ (𝐲 -> im*g(𝐲)).(axes(P,1)))[1:20] ≈ im*c[1:20]
