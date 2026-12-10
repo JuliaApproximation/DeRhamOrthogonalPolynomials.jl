@@ -184,6 +184,43 @@ function *(P::DiskVectorIPlan, G::AbstractMatrix)
 end
 
 
+"""
+    DiskVectorModePlan(P::DiskVectorPlan, m, n)
+
+transforms from `zernikegrid(P.N)` to the first `n` coefficients in `DiskVector(m, P.𝐚)`, discarding the other modes,
+so it only recovers fields in the span of `DiskVector(m, P.𝐚)`, e.g. equivariant fields for `m = 0`.
+"""
+struct DiskVectorModePlan{T,PLAN}
+    plan::PLAN
+    m::Int
+    n::Int
+end
+
+DiskVectorModePlan(P::DiskVectorPlan{T}, m::Int, n::Int) where T = DiskVectorModePlan{T,typeof(P)}(P, m, n)
+
+Base.eltype(::Type{<:DiskVectorModePlan{T}}) where T = Complex{T}
+Base.size(P::DiskVectorModePlan) = (P.n,)
+Base.size(P::DiskVectorModePlan, k::Integer) = k == 1 ? P.n : 1
+
+*(P::DiskVectorModePlan, F::AbstractMatrix{<:StaticVector{2}}) = (P.plan * F)[1:P.n, _complexzernikecolumn(P.m)]
+
+# Block(N) of DiskVector(m, 𝐚) has degree at most d, the degree of its last element, which DiskVectorPlan(d+1) resolves exactly
+_diskvectorplansize(P::DiskVector, N::Block{1}) = _diskvectordegree(P.m, last(axes(P,2)[N])) + 1
+
+grid(P::DiskVector{T}, N::Block{1}) where T = grid(Zernike{T}(), Block(_diskvectorplansize(P, N)))
+grid(P::DiskVector, n::Integer) = grid(P, findblock(axes(P,2), n))
+
+plan_transform(P::DiskVector{T}, (N,)::Tuple{Block{1}}, dims=1) where T =
+    DiskVectorModePlan(DiskVectorPlan{T}(_diskvectorplansize(P, N), P.𝐚), P.m, last(axes(P,2)[N]))
+plan_transform(P::DiskVector{T}, (n,)::Tuple{Int}, dims=1) where T =
+    DiskVectorModePlan(DiskVectorPlan{T}(_diskvectorplansize(P, findblock(axes(P,2), n)), P.𝐚), P.m, n)
+
+# The coefficients are complex anyway, so the basis need not be promoted. This allows transforming functions whose
+# values are any StaticVector{2}, e.g. 𝐱 -> 𝐱, whose values are RadialCoordinate, which does not promote with SVector.
+AbstractQuasiArray{V}(P::DiskVector) where V<:StaticVector{2} = P
+AbstractQuasiMatrix{V}(P::DiskVector) where V<:StaticVector{2} = P
+
+
 #####
 # Equivariant matrix transforms
 #####
