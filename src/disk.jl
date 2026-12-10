@@ -472,6 +472,48 @@ function equivariantmultiplication(V::DiskVector{T}, g::AbstractVector) where T
 end
 
 
+"""
+    equivariantdot(V::DiskVector, c)
+
+Return the block-banded coefficient operator `M` such that, for
+`b = DiskVector(0) * c`, column `j` of `DiskBasis(V.m) * M` is the
+pointwise dot product of `b` with column `j` of `V`. The coefficients
+`c` must have finite support and `V` must be unweighted.
+"""
+function equivariantdot(V::DiskVector{T}, c::AbstractVector) where T
+    @assert V.𝐚 == (0,0)
+    k = abs(V.m)
+    S = promote_type(T, real(eltype(c)))
+    J = Jacobi{S}(0, k)
+    X = (jacobimatrix(J) + I)/2
+    data = paddeddata(c)
+    coeffs = conj.(Complex{S}.(pad(data, 2max(1, cld(length(data), 2)))))
+    p, q = coeffs[1:2:end], coeffs[2:2:end]
+    clenshaw(f) = _equivariantclenshaw(f, 1, X, 1)
+
+    # Multiplication by t = r² shifts the right Jacobi weight by one.
+    R⁻ = (Weighted(J) \ Weighted(Jacobi{S}(0, k+1)))/2
+    ax = axes(V, 2)
+    rows = axes(DiskBasis{S}(V.m), 2)
+    onesrow = Ones{S}((Base.OneTo(1), rows))
+    if iszero(k)
+        # Each block contains x and x-perp times the same radial polynomial.
+        Eᵣ = _BandedBlockBandedMatrix(onesrow, ax, (0,0), (0,0))'
+        Eθ = _BandedBlockBandedMatrix(onesrow, ax, (0,0), (1,-1))'
+        return unitblocks(clenshaw(p)*R⁻)*Eᵣ + unitblocks(clenshaw(q)*R⁻)*Eθ
+    end
+
+    # Odd columns are the (1,1) family. Even columns start one block later.
+    R⁺ = J \ Jacobi{S}(0, k-1)
+    first = Vcat(one(S), Zeros{S}(∞))
+    rest = Vcat(zero(S), Ones{S}(∞))
+    selectors = BlockedArray(Vcat(first', rest'), (Base.OneTo(2), rows))
+    E⁺ = _BandedBlockBandedMatrix(selectors, ax, (0,0), (1,0))'
+    E⁻ = _BandedBlockBandedMatrix(onesrow, ax, (1,-1), (0,0))'
+    s = im*sign(V.m)
+    unitblocks(clenshaw(p + s*q)*R⁺)*E⁺ + unitblocks(clenshaw(p - s*q)*R⁻)*E⁻
+end
+
 abstract type AbstractDiskHodge{T} <: Basis{SVector{2,Complex{T}}} end
 
 

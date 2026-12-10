@@ -23,7 +23,7 @@ using FillArrays: OffDiagonal
 
 export DiskVector, DiskMatrix, EquivariantDiskMatrix, DiskVectorPlan, DiskVectorIPlan, disk2diskvector, diskvector2disk, ComplexZernikeITransform, DiskZernikeWeight, DiskVectorWeight, grad, curl, divergence, rotgrad,
             DiskBasis, DiskCurlFree, DiskWeightedCurlFree, DiskCoWeightedCurlFree
-export DiskMatrixPlan, DiskMatrixIPlan, disk2diskmatrix, diskmatrix2disk, equivariantmultiplication
+export DiskMatrixPlan, DiskMatrixIPlan, disk2diskmatrix, diskmatrix2disk, equivariantmultiplication, equivariantdot
 export VectorJacobi, vectorjacobip, VectorJacobiWeight, UnitDisk
 export PeriodicCylinderBasis, PeriodicCylinderVector, PeriodicCylinderCurlFree, PeriodicCylinderDivergenceFree
 export BallBasis, BallZernikeWeight, BallVector, BallVectorWeight, vectorzernike
