@@ -60,7 +60,7 @@ end
                 W = Weighted(P)
                 VW = V .* W
                 @test VW[𝐱,1:10] ≈ V[𝐱] * W[𝐱,1:10]
-                @test (W \ VW)[1:10,1:10] == (P \ VP)[1:10,1:10]
+                @test (W \ VW)[1:10,1:10] ≈ (P \ VP)[1:10,1:10] # W is complex so differs in rounding from P
             end
             # e.g. <P, V*P> is computed via the multiplication operator
             V, P = DiskBasis(0) * [randn(ComplexF64, 4); zeros(∞)], DiskBasis(2)
