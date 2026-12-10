@@ -595,4 +595,63 @@ using ContinuumArrays: plan_grid_transform, plan_transform, grid
             @test E \ p.(axes(E,1)) ≈ [c₀; zeros(∞)]
         end
     end
+
+    @testset "DiskVector plan_transform" begin
+        𝐱 = SVector(0.3, -0.45)
+        g = 𝐲 -> (t = norm(𝐲)^2; exp(t) * 𝐲 + cos(3t) * SVector(-𝐲[2], 𝐲[1])) # equivariant
+
+        @testset "grid" begin
+            # Block(N) of DiskVector(m) has degree 2N-1 for m = 0 and 2N+|m|-3 otherwise
+            @test grid(DiskVector(0), Block(5)) == zernikegrid(10)
+            @test grid(DiskVector(0), 9) == grid(DiskVector(0), 10) == grid(DiskVector(0), Block(5))
+            @test grid(DiskVector(-2, (0,1)), Block(5)) == zernikegrid(10)
+            @test grid(DiskVector(3), Block(5)) == zernikegrid(11)
+            @test grid(DiskVector{Float32}(0), Block(3)) == zernikegrid(Float32, 6)
+        end
+
+        @testset "exact for Block.(1:N): m=$m, 𝐚=$𝐚, N=$N" for m in -2:2, 𝐚 in ((0,0), (1,1), (0,1)), N in 1:4
+            P = DiskVector(m, 𝐚)
+            n = last(axes(P,2)[Block(N)])
+            𝐠, Pl = plan_grid_transform(P, Block(N))
+            @test size(Pl) == (size(Pl,1),) == (n,)
+            @test size(Pl,2) == 1
+            @test eltype(Pl) == ComplexF64
+            for r in 1:n
+                @test Pl * [P[𝐲,r] for 𝐲 in 𝐠] ≈ [zeros(r-1); 1; zeros(n-r)] atol=1e-12
+            end
+            if n > 1 # a truncation within Block(N)
+                @test plan_transform(P, n-1) * [P[𝐲,1] for 𝐲 in grid(P, n-1)] ≈ [1; zeros(n-2)] atol=1e-12
+            end
+        end
+
+        @testset "other modes are discarded: m=$m" for m in -2:2
+            P = DiskVector(m)
+            𝐠, Pl = plan_grid_transform(P, Block(4))
+            c = [cos(r) + im*sin(2r) for r in 1:size(Pl,1)]
+            F = [sum(P[𝐲,r]*c[r] for r in eachindex(c)) + DiskVector(m+1)[𝐲,1] + 2DiskVector(m-1)[𝐲,2] for 𝐲 in 𝐠]
+            @test Pl * F ≈ c
+        end
+
+        @testset "ldiv, transform and expand" begin
+            P = DiskVector(0)
+            c = P \ g.(axes(P,1))
+            @test eltype(c) == ComplexF64
+            @test (P * c)[𝐱] ≈ g(𝐱)
+            @test transform(P, g)[1:20] ≈ c[1:20]
+            @test expand(P, g)[𝐱] ≈ g(𝐱)
+            @test P[:, 1:30] \ g.(axes(P,1)) == P[:, Block.(1:15)] \ g.(axes(P,1))
+            # the values of 𝐲 -> 𝐲 are RadialCoordinate
+            @test expand(P, 𝐲 -> 𝐲)[𝐱] ≈ 𝐱
+            @test (P \ (𝐲 -> 𝐲).(axes(P,1)))[1:5] ≈ [1; zeros(4)]
+            @test (P \ (𝐲 -> im*g(𝐲)).(axes(P,1)))[1:20] ≈ im*c[1:20]
+            # other modes and weights
+            for m in (-2, 1), 𝐚 in ((0,0), (0,1))
+                Q = DiskVector(m, 𝐚)
+                c₀ = [[cos(r) + im*sin(2r) for r in 1:7]; zeros(∞)]
+                h = Q * c₀
+                @test (Q \ (𝐲 -> h[𝐲]).(axes(Q,1)))[1:10] ≈ c₀[1:10]
+                @test expand(Q, 𝐲 -> h[𝐲])[𝐱] ≈ h[𝐱]
+            end
+        end
+    end
 end
