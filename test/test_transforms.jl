@@ -203,7 +203,7 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             @test inv(P₄₁) * (P₄₁ * 𝐟.(zernikegrid(41))) ≈ 𝐟.(zernikegrid(41))
         end
 
-        @testset "plan_diskvectortransform and dims" begin
+        @testset "plan_diskvectortransform, plan_diskvectoritransform and dims" begin
             # fields of degree 4, which DiskVectorPlan(9) resolves exactly
             𝐟 = (𝐱, s) -> SVector(𝐱[1]^2 + s*𝐱[2], s*𝐱[1]*𝐱[2]^3 - 1)
             g = zernikegrid(9) # 5 × 17
@@ -220,6 +220,13 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             @test plan_diskvectortransform(complex.(F)) * complex.(F) ≈ DiskVectorPlan(9) * F
             @test plan_diskvectortransform(g) * g ≈ DiskVectorPlan(9) * g # RadialCoordinate values
 
+            Pⁱ = plan_diskvectoritransform(P * F, (0,1))
+            @test Pⁱ isa DiskVectorIPlan{Float64}
+            @test Pⁱ.plan.N == 9 && Pⁱ.𝐚 == (0,1) && !Pⁱ.weighted && Pⁱ.dims == (1,2)
+            @test Pⁱ * (P * F) ≈ F
+            @test plan_diskvectoritransform(P * F, (0,1); weighted=true).weighted
+            @test plan_diskvectoritransform(zeros(Int, 10, 19)) isa DiskVectorIPlan{Float64}
+
             # the slices F[:,:,s] for each s
             A₃ = stack(𝐟.(g, s) for s in 1:3)
             G₃ = DiskVectorPlan(9) * A₃
@@ -228,6 +235,7 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
                 @test G₃[:,:,s] ≈ DiskVectorPlan(9) * 𝐟.(g, s)
             end
             @test inv(DiskVectorPlan(9)) * G₃ ≈ A₃
+            @test plan_diskvectoritransform(G₃) * G₃ ≈ A₃
 
             # slices along dimensions 3 and 1, with rows along dimension 3
             A = [𝐟(g[i,j], s + t) for j in axes(g,2), s in 1:2, i in axes(g,1), t in 1:3]
@@ -242,6 +250,9 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             @test inv(P) * G ≈ A
             @test DiskVectorIPlan(9; dims=(3,1)) * G ≈ A
             @test inv(inv(P)).dims == (3,1)
+            Pⁱ = plan_diskvectoritransform(G; dims=(3,1))
+            @test Pⁱ.plan.N == 9 && Pⁱ.dims == (3,1)
+            @test Pⁱ * G ≈ A
 
             @test_throws ArgumentError plan_diskvectortransform(A; dims=(1,1))
             @test_throws ArgumentError plan_diskvectortransform(F; dims=(1,3))
@@ -251,6 +262,10 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             @test_throws ArgumentError DiskVectorPlan(9; dims=(1,3)) * F
             @test_throws DimensionMismatch plan_diskvectortransform(F[:,1:16])
             @test_throws DimensionMismatch plan_diskvectortransform(A; dims=(1,3)) # the slices are 17 × 5
+            @test_throws ArgumentError plan_diskvectoritransform(G; dims=(1,5))
+            @test_throws DimensionMismatch plan_diskvectoritransform(G₃[1:9,:,:])
+            @test_throws DimensionMismatch plan_diskvectoritransform(G₃[:,1:18,:])
+            @test_throws DimensionMismatch plan_diskvectoritransform(G; dims=(1,3)) # the slices are 19 × 10
         end
 
         @testset "mass matrices between DiskVector bases: m=$m" for m in (-2, 0, 1)

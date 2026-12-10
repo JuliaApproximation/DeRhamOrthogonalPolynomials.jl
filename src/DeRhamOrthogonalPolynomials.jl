@@ -4,6 +4,7 @@ using ClassicalOrthogonalPolynomials, QuasiArrays, LinearAlgebra, StaticArrays, 
 using MultivariateOrthogonalPolynomials: ModalTrav, ComplexZernikeITransform, ComplexZernikeTransform, zernikegrid
 using ClassicalOrthogonalPolynomials: Clenshaw, recurrencecoefficients, polynomialtype
 using LazyArrays: paddeddata
+using FastTransforms: NDimsPlan
 
 
 using BlockArrays: block, blockindex, findblockindex
@@ -21,7 +22,7 @@ using LinearAlgebra: norm_sqr
 using HarmonicOrthogonalPolynomials: sphericalharmonicnormalization
 using FillArrays: OffDiagonal
 
-export DiskVector, DiskMatrix, EquivariantDiskMatrix, DiskVectorPlan, DiskVectorIPlan, plan_diskvectortransform, disk2diskvector, diskvector2disk, ComplexZernikeITransform, DiskZernikeWeight, DiskVectorWeight, grad, curl, divergence, rotgrad,
+export DiskVector, DiskMatrix, EquivariantDiskMatrix, DiskVectorPlan, DiskVectorIPlan, plan_diskvectortransform, plan_diskvectoritransform, disk2diskvector, diskvector2disk, ComplexZernikeITransform, DiskZernikeWeight, DiskVectorWeight, grad, curl, divergence, rotgrad,
             DiskBasis, DiskCurlFree, DiskWeightedCurlFree, DiskCoWeightedCurlFree
 export DiskMatrixPlan, DiskMatrixIPlan, disk2diskmatrix, diskmatrix2disk, equivariantmultiplication
 export VectorJacobi, vectorjacobip, VectorJacobiWeight, UnitDisk

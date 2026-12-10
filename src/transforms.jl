@@ -129,6 +129,7 @@ plans the transform from values of a vector field on `zernikegrid(N)` to its coe
 for all `m`, that is, the `DiskVectorPlan(N, 𝐚; weighted, dims)` whose slices have the size of those of `F`.
 As for the plans in FastTransforms, `dims` lists the dimensions of the rows and columns of the slices, which must be
 `n × (4n-3)`, the size of `zernikegrid(2n-1)`: for example, `dims = (1,3)` transforms `F[:,k,:]` for every `k`.
+See also [`plan_diskvectoritransform`](@ref), which plans the inverse.
 """
 plan_diskvectortransform(F::AbstractArray{V}, 𝐚=0; dims=(1,2), kws...) where V<:StaticVector{2} =
     DiskVectorPlan{float(real(eltype(V)))}(_zernikegriddegree(map(k -> size(F,k), _checkslicedims(dims, ndims(F)))), 𝐚; dims, kws...)
@@ -209,6 +210,23 @@ DiskVectorIPlan(N::Integer, 𝐚=0; kws...) = DiskVectorIPlan{Float64}(N, 𝐚; 
 inv(P::DiskVectorPlan{T}) where T =
     DiskVectorIPlan(inv(P.plan), P.𝐚, P.weighted, P.R, P.dims)
 inv(P::DiskVectorIPlan{T}) where T = DiskVectorPlan{T}(P.plan.N, P.𝐚; weighted=P.weighted, dims=P.dims)
+
+# the coefficients computed by DiskVectorPlan(2n-1) are 2n × (4n-1)
+function _diskvectorcoefficientsdegree((r, c)::NTuple{2,Int})
+    iseven(r) && c == 2r-1 || throw(DimensionMismatch("the slices must be 2n × (4n-1), the size of the coefficients computed by DiskVectorPlan(2n-1), got $r × $c"))
+    r-1
+end
+
+"""
+    plan_diskvectoritransform(G, 𝐚=(0,0); weighted=false, dims=(1,2))
+
+plans the inverse of [`plan_diskvectortransform`](@ref), from the coefficients `G` in `DiskVector(m, 𝐚)` for all `m`
+to the values of the vector field on `zernikegrid(N)`, that is, the `DiskVectorIPlan(N, 𝐚; weighted, dims)` whose slices
+have the size of those of `G`. As for `plan_diskvectortransform`, `dims` lists the dimensions of the rows and columns of
+the slices, which must be `2n × (4n-1)`, the size of the coefficients computed by `DiskVectorPlan(2n-1)`.
+"""
+plan_diskvectoritransform(G::AbstractArray{<:Number}, 𝐚=0; dims=(1,2), kws...) =
+    DiskVectorIPlan{float(real(eltype(G)))}(_diskvectorcoefficientsdegree(map(k -> size(G,k), _checkslicedims(dims, ndims(G)))), 𝐚; dims, kws...)
 
 *(P::DiskVectorIPlan, G::AbstractArray) = _mapslices(G -> _idiskvectortransform(P, G), G, P.dims)
 
@@ -434,7 +452,7 @@ It is exact for fields of degree at most `N-1` in `(x,y)` and with `|k| ≤ (M-1
 struct PeriodicCylinderVectorPlan{T,FOURIER,VECTOR,SCALAR,CONV}
     fourier::FOURIER # Laurent transform in z
     vector::VECTOR # DiskVectorPlan for the (x,y) components
-    scalar::SCALAR # ComplexZernikeTransform for the z component
+    scalar::SCALAR # ComplexZernikeTransform for the z component, applied to each slice in z
     R::CONV
     N::Int
     M::Int
@@ -446,7 +464,7 @@ function PeriodicCylinderVectorPlan{T}(N::Integer, M::Integer, (a,b,c)::NTuple{3
     sz = size(zernikegrid(T, N))
     fourier = plan_transform(Laurent{Complex{T}}(), (sz..., M), 3)
     vector = DiskVectorPlan{T}(N, (b,c); dims=(1,2))
-    scalar = ComplexZernikeTransform{T}(N, max(a,0))
+    scalar = NDimsPlan(ComplexZernikeTransform{T}(N, max(a,0)), (sz..., M), ((1,2),))
     R = _diskbasisconversions(T, a, sz...)
     PeriodicCylinderVectorPlan{T,typeof(fourier),typeof(vector),typeof(scalar),typeof(R)}(fourier, vector, scalar, R, N, M, (a,b,c))
 end
@@ -457,16 +475,16 @@ function *(P::PeriodicCylinderVectorPlan{T}, F::AbstractArray{<:StaticVector{3},
     F₁,F₂,F₃ = (P.fourier * convert(Array{Complex{T}}, getindex.(F, i)) for i in 1:3)
     # for each slice, the coefficients in DiskVector(m, (b,c)) and in DiskBasis(m, max(a,0))
     V = P.vector * SVector.(F₁, F₂)
-    Ss = [P.scalar * F₃[:,:,l] for l in axes(F₃,3)]
-    n = size(first(Ss),1) # there are 2n coefficients in DiskVector(m) and n in DiskBasis(m)
+    S = P.scalar * F₃
+    n = size(S,1) # there are 2n coefficients in DiskVector(m) and n in DiskBasis(m)
     G = zeros(Complex{T}, 3n, size(V,2), P.M)
     for j in axes(G,2)
         m = _complexzernikemode(j)
         isvector = _periodiccylindervectorisvector(T, m, 3n)
         for l in axes(G,3)
             G[isvector, j, l] = V[1:count(isvector), j, l]
-            j ≤ size(Ss[l],2) || continue # otherwise |m| > N-1 so the coefficients in DiskBasis(m, a) vanish
-            s = Ss[l][:,j]
+            j ≤ size(S,2) || continue # otherwise |m| > N-1 so the coefficients in DiskBasis(m, a) vanish
+            s = S[:,j,l]
             s[_diskbasisdegree.(m, eachindex(s)) .> P.N-1] .= 0
             isnothing(P.R) || (s = P.R[j] \ s)
             G[.!isvector, j, l] = s[1:count(!, isvector)]
