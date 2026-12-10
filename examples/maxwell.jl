@@ -1,4 +1,4 @@
-using DeRhamExamples, DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynomials, ClassicalOrthogonalPolynomials, ContinuumArrays, StaticArrays
+using DeRhamExamples, DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynomials, ClassicalOrthogonalPolynomials, ContinuumArrays, StaticArrays, GLMakie
 
 
 ###############
@@ -8,6 +8,28 @@ using DeRhamExamples, DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynom
 # Consider
 #
 # ∇ × μ⁻¹ ∇ × 𝐄 - ε ω^2 𝐄 = iω 𝐉
+#
+# with natural boundary conditions. In weak form this becomes find 𝐄 ∈ H^curl
+# such that for all 𝐕 ∈ H^curl we have
+# 
+# ⟨∇ × 𝐕, μ⁻¹ ∇ × 𝐄 ⟩ +- ω^2 ⟨𝐕, ε 𝐄 ⟩ = iω ⟨𝐕, 𝐉⟩
+
+μ⁻¹,ε,ω = 1,1,1
+
+𝐉 = function((x, y, z))
+    SVector(
+        exp(-(3(x - 0.2)^2 + 5(y + 0.1)^2 + 2(1 - cos(z - 0.5)))),
+        exp(-(4(x + 0.15)^2 + 2(y - 0.25)^2 + 3(1 - cos(z + 1.0)))),
+        exp(-(2(x - 0.1)^2 + 6(y - 0.2)^2 + 2.5(1 - cos(z - 1.5))))
+    )
+end
+
+periodiccylinderstreamplot(𝐉; axis=(; title="𝐉"))
+
+
+
+PeriodicCylinderVector(
+
 
 
 

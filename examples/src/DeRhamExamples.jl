@@ -3,7 +3,7 @@ module DeRhamExamples
 using CairoMakie, LinearAlgebra
 import CairoMakie.Makie
 
-export symdiskplot, symdiskplot!, streamdiskplot, streamdiskplot!
+export symdiskplot, symdiskplot!, streamdiskplot, streamdiskplot!, periodiccylinderstreamplot, periodiccylinderstreamplot!
 
 indisk(x, y) = x^2 + y^2 ≤ 1
 const unitcircle = Circle(Point2f(0, 0), 1f0)
@@ -51,6 +51,65 @@ function Makie.plot!(p::StreamDiskPlot)
     streamplot!(p, p.field, -1 .. 1, -1 .. 1; p.colormap, p.colorrange, p.density, p.gridsize,
                 p.stepsize, p.maxsteps, p.arrow_size, p.linewidth)
     lines!(p, unitcircle; color=p.boundarycolor, linewidth=p.boundarywidth)
+    p
+end
+
+"""
+    periodiccylinderstreamplot(f; kwargs...)
+
+3D stream plot of the vector field `f(𝐱)` (or `f(x, y, z)`) returning 3 components on the
+periodic cylinder `x² + y² ≤ 1`, `0 ≤ z ≤ 2π`, coloured by magnitude, with a `Colorbar`
+alongside. Streamlines stop at the cylinder wall.
+
+    periodiccylinderstreamplot(f; axis=(; title="f"), colorbar=(; label="‖f‖"))
+
+Pass `colorbar=false` to omit the colorbar, or a `NamedTuple` of `Colorbar` keyword arguments.
+"""
+@recipe PeriodicCylinderStreamPlot (f,) begin
+    "Colormap for the magnitude of the field."
+    colormap = :viridis
+    "Colour range for the magnitude; determined from the streamlines by default."
+    colorrange = Makie.automatic
+    "Density of streamlines."
+    density = 0.6
+    "Grid used to seed streamlines."
+    gridsize = (8, 8, 12)
+    "Integration step of the streamlines."
+    stepsize = 0.01
+    "Maximum number of integration steps per streamline."
+    maxsteps = 500
+    arrow_size = 0.08
+    linewidth = 1.5
+    "Colour of the cylinder cap boundaries."
+    boundarycolor = (:black, 0.5)
+    boundarywidth = 1
+    "Number of points used to draw the cylinder cap circles."
+    boundarynpts = 100
+    "Show a colorbar alongside the axis (`true`, `false`, a label string, or a `NamedTuple` of `Colorbar` kwargs)."
+    colorbar = true
+end
+
+function Makie.plot!(p::PeriodicCylinderStreamPlot)
+    # NaN outside the cylinder terminates streamlines at the wall
+    map!(p.attributes, :f, :field) do f
+        call1 = applicable(f, Point3f(0))
+        function (q)
+            x, y, z = q
+            indisk(x, y) || return Point3f(NaN, NaN, NaN)
+            v = call1 ? f(q) : f(x, y, z)
+            Point3f(v[1], v[2], v[3])
+        end
+    end
+
+    map!(p.attributes, :boundarynpts, [:cap_bottom, :cap_top]) do n
+        θ = range(0, 2π, length=n)
+        [Point3f(cos(t), sin(t), 0) for t in θ], [Point3f(cos(t), sin(t), 2π) for t in θ]
+    end
+
+    streamplot!(p, p.field, -1 .. 1, -1 .. 1, 0 .. 2π; p.colormap, p.colorrange, p.density,
+                p.gridsize, p.stepsize, p.maxsteps, p.arrow_size, p.linewidth)
+    lines!(p, p.cap_bottom; color=p.boundarycolor, linewidth=p.boundarywidth)
+    lines!(p, p.cap_top; color=p.boundarycolor, linewidth=p.boundarywidth)
     p
 end
 
@@ -140,7 +199,27 @@ function Makie.plot!(p::SymDiskPlot)
 end
 
 # Functions are passed through to the recipes unconverted
-Makie.convert_arguments(::Type{<:Union{StreamDiskPlot,SymDiskPlot}}, f::Function) = (f,)
+Makie.convert_arguments(::Type{<:Union{StreamDiskPlot,PeriodicCylinderStreamPlot,SymDiskPlot}}, f::Function) = (f,)
+
+Makie.preferred_axis_type(::PeriodicCylinderStreamPlot) = Axis3
+
+function Makie.set_axis_attributes!(::Type{Axis3}, attributes::Dict, plot::PeriodicCylinderStreamPlot)
+    get!(attributes, :aspect, :data)
+    invoke(Makie.set_axis_attributes!, Tuple{Type{<:Makie.AbstractAxis}, Dict, Makie.Plot}, Axis3, attributes, plot)
+end
+
+function Makie.plot!(fa::Makie.FigureAxis, p::PeriodicCylinderStreamPlot)
+    Makie.plot!(fa.axis, p)
+    cb = get(p.kw, :colorbar, p.colorbar[])
+    if cb === true
+        Colorbar(fa.figure[1, 2], p)
+    elseif cb isa AbstractString
+        Colorbar(fa.figure[1, 2], p; label=cb)
+    elseif cb isa NamedTuple
+        Colorbar(fa.figure[1, 2], p; cb...)
+    end
+    return p
+end
 
 # `Colorbar(pos, plt)` refers to the anisotropy of the glyphs (the heatmap is `plt.plots[1]`)
 Makie.extract_colormap(p::SymDiskPlot) = Makie.extract_colormap_recursive(p.plots[2])
