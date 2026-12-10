@@ -4,6 +4,7 @@ using DeRhamOrthogonalPolynomials: _diskmatrixdegree, _complexzernikecolumn, equ
 using MultivariateOrthogonalPolynomials: ModalTrav, zernikegrid
 using ContinuumArrays: plan_grid_transform, plan_transform, grid
 using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
+using BlockBandedMatrices: blockbandwidths
 
 @testset "transforms" begin
     @testset "DiskVector transform" begin
@@ -464,6 +465,18 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             P = DiskMatrixPlan(41)
             𝐅 = [A(SVector(𝐱[1],𝐱[2])) for 𝐱 in zernikegrid(41)]
             @test inv(P) * (P * 𝐅) ≈ 𝐅
+        end
+
+        @testset "equivariantdot: m=$m" for m in (0, 1, -1, 3)
+            V = DiskVector(m)
+            𝐱 = SVector(0.3, -0.45)
+            for c in ([0, 0, 1], [0, im], [1+im, 2, -im, 4, 2im])
+                M = equivariantdot(V, [c; zeros(∞)])
+                𝐛 = sum(DiskVector(0)[𝐱,i]*c[i] for i in eachindex(c))
+                @test all(isfinite, blockbandwidths(M))
+                @test transpose(DiskBasis(m)[𝐱,1:12])*M[1:12,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14])
+            end
+            @test iszero(equivariantdot(V, Float64[])[1:6,1:8])
         end
 
         @testset "equivariantmultiplication: m=$m" for m in -3:3
