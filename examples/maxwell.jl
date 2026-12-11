@@ -21,14 +21,22 @@ using DeRhamExamples, DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynom
         exp(-(3(x - 0.2)^2 + 5(y + 0.1)^2 + 2(1 - cos(z - 0.5)))),
         exp(-(4(x + 0.15)^2 + 2(y - 0.25)^2 + 3(1 - cos(z + 1.0)))),
         exp(-(2(x - 0.1)^2 + 6(y - 0.2)^2 + 2.5(1 - cos(z - 1.5))))
-    )
-end
+        )
+    end
+    
+    periodiccylinderstreamplot(𝐉; axis=(; title="𝐉"))
+    
+    
+    
+using DeRhamOrthogonalPolynomials, StaticArrays, BlockArrays, FillArrays, LazyBandedMatrices
+𝐠 = periodiccylindergrid(21, 22)
+F = 𝐉.(𝐠)
+N,M = 2size(F,1)-1, size(F,3)
+C1,C2 = periodiccylindervectortransform(F)
 
-periodiccylinderstreamplot(𝐉; axis=(; title="𝐉"))
+blockinterlace(BlockedVector(C1[:,1,1], Fill(2,size(C1,1)÷2)), unitblocks(C2[:,1,1]))
+axes(PeriodicCylinderVector(1,0),2)
 
-
-
-PeriodicCylinderVector(
 
 
 

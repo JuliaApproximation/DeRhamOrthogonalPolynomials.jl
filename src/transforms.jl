@@ -7,6 +7,27 @@ _complexzernikecolumn(m::Integer) = m > 0 ? 2m+1 : max(1, -2m)
 # total degree of the r-th element of DiskVector(m), or of Weighted(DiskVector(m, 𝐰)) for 𝐰 = (0,1), (1,0), (1,1)
 _diskvectordegree(m, r, 𝐰=(0,0)) = iszero(m) ? 2((r-1) ÷ 2) + 1 + 2𝐰[2-isodd(r)] : 2(r ÷ 2) + abs(m) - 1 + 2max(𝐰...)
 
+"""
+    disk_colsupport(d, j)
+
+is the range of rows `k` in column `j` of the coefficients computed by `ComplexZernikeTransform`, that is, in
+`DiskBasis(m, a)` for `m = (-1)^iseven(j) * j ÷ 2`, whose elements have degree at most `d`. The k-th element has
+degree `|m| + 2(k-1)`, so for the coefficients `F` of degree at most `2size(F,1)-2`, this is `1:(size(F,1) - (j+2) ÷ 4)`.
+"""
+disk_colsupport(d::Integer, j::Integer) = 1:max(0, fld(d - j ÷ 2, 2) + 1)
+
+"""
+    diskvector_colsupport(d, j)
+
+is the range of rows `r` in column `j` of the coefficients computed by `DiskVectorPlan`, that is, in `DiskVector(m, 𝐚)`
+for `m = (-1)^iseven(j) * j ÷ 2`, whose elements have degree at most `d`. For `m = 0` the elements have degree
+`1, 1, 3, 3, …`, and otherwise `|m|-1, |m|+1, |m|+1, |m|+3, |m|+3, …`.
+"""
+function diskvector_colsupport(d::Integer, j::Integer)
+    m = j ÷ 2 # |m|
+    iszero(m) ? (1:max(0, 2fld(d-1, 2) + 2)) : (1:max(0, 2fld(d-m+1, 2) + 1))
+end
+
 # total degree of the term with coefficient g[r] in disk2diskmatrix
 _diskmatrixdegree(r) = 2((r+1) ÷ 4)
 
@@ -134,6 +155,7 @@ See also [`plan_diskvectoritransform`](@ref), which plans the inverse.
 plan_diskvectortransform(F::AbstractArray{V}, 𝐚=0; dims=(1,2), kws...) where V<:StaticVector{2} =
     DiskVectorPlan{float(real(eltype(V)))}(_zernikegriddegree(map(k -> size(F,k), _checkslicedims(dims, ndims(F)))), 𝐚; dims, kws...)
 
+*(P::DiskVectorPlan, F::AbstractMatrix{<:StaticVector{2}}) = _diskvectortransform(P, F)
 *(P::DiskVectorPlan, F::AbstractArray{<:StaticVector{2}}) = _mapslices(F -> _diskvectortransform(P, F), F, P.dims)
 
 function _diskvectortransform(P::DiskVectorPlan, F::AbstractMatrix)
@@ -425,70 +447,34 @@ periodiccylindergrid(::Type{T}, N::Integer, M::Integer) where T<:Real =
     [CylindricalCoordinate{T}(𝐫, z) for 𝐫 in zernikegrid(T, N), z in grid(Laurent{Complex{T}}(), M)]
 periodiccylindergrid(N::Integer, M::Integer) = periodiccylindergrid(Float64, N, M)
 
-# total degree of the j-th element of DiskBasis(m, a)
-_diskbasisdegree(m, j) = abs(m) + 2(j-1)
-
-# conversions from DiskBasis(m, a) to DiskBasis(m, max(a,0)) for each of the ncols columns of the n × ncols
-# ComplexZernikeTransform coefficients, which are in DiskBasis(m, b) for b ≥ 0
-function _diskbasisconversions(T, a, n, ncols)
-    b = max(a, 0)
-    a == b && return nothing
-    [UpperTriangular((DiskBasis{T}(m, b) \ DiskBasis{T}(m, a))[1:n,1:n]) for m in _complexzernikemode.(1:ncols)]
-end
-
-# whether each of the first n elements of PeriodicCylinderVector(m, k) is in DiskVector(m), rather than DiskBasis(m)
-function _periodiccylindervectorisvector(::Type{T}, m, n) where T
-    ax = axes(PeriodicCylinderVector{T}(m, 0), 2)
-    [isodd(Int(block(findblockindex(ax, r)))) for r in 1:n]
-end
 
 """
     PeriodicCylinderVectorPlan(N, M, 𝐚=(0,0,0))
 
 transforms from `periodiccylindergrid(N, M)` to the coefficients `G` in `PeriodicCylinderVector(m, k, 𝐚)` for all `m` and `k`,
-where `G[:,j,l]` are the coefficients for `m = (-1)^iseven(j) * j ÷ 2` and `k = (-1)^iseven(l) * l ÷ 2`.
-It is exact for fields of degree at most `N-1` in `(x,y)` and with `|k| ≤ (M-1) ÷ 2`.
+Returns two matrices: the first are the coefficients for the (1,2) components and the second is the 3rd component.
 """
-struct PeriodicCylinderVectorPlan{T,FOURIER,VECTOR,SCALAR,CONV}
+struct PeriodicCylinderVectorPlan{T,FOURIER,VECTOR,SCALAR}
     fourier::FOURIER # Laurent transform in z
     vector::VECTOR # DiskVectorPlan for the (x,y) components
     scalar::SCALAR # ComplexZernikeTransform for the z component, applied to each slice in z
-    R::CONV
-    N::Int
-    M::Int
-    𝐚::NTuple{3,Int}
 end
 
+PeriodicCylinderVectorPlan{T}(fourier, vector, scalar) where T = PeriodicCylinderVectorPlan{T, typeof(fourier), typeof(vector), typeof(scalar)}(fourier, vector, scalar)
+
 function PeriodicCylinderVectorPlan{T}(N::Integer, M::Integer, (a,b,c)::NTuple{3,Integer}=(0,0,0)) where T<:Real
-    a ≥ -1 || error("Not implemented for PeriodicCylinderVector with 𝐚 = $((a,b,c))")
-    sz = size(zernikegrid(T, N))
+    sz = N ÷ 2 + 1, 4 * (N ÷ 2 + 1) - 3
     fourier = plan_transform(Laurent{Complex{T}}(), (sz..., M), 3)
     vector = DiskVectorPlan{T}(N, (b,c); dims=(1,2))
-    scalar = plan_complexzerniketransform(Complex{T}, (sz..., M), max(a,0), (1,2))
-    R = _diskbasisconversions(T, a, sz...)
-    PeriodicCylinderVectorPlan{T,typeof(fourier),typeof(vector),typeof(scalar),typeof(R)}(fourier, vector, scalar, R, N, M, (a,b,c))
+    scalar = plan_complexzerniketransform(Complex{T}, (sz..., M), a, (1,2))
+    PeriodicCylinderVectorPlan{T}(fourier, vector, scalar)
 end
 PeriodicCylinderVectorPlan(N::Integer, M::Integer, 𝐚=(0,0,0)) = PeriodicCylinderVectorPlan{Float64}(N, M, 𝐚)
 
 function *(P::PeriodicCylinderVectorPlan{T}, F::AbstractArray{<:StaticVector{3},3}) where T
-    # the coefficients in z of each component, with slice l for k = (-1)^iseven(l) * l ÷ 2
-    F₁,F₂,F₃ = (P.fourier * convert(Array{Complex{T}}, getindex.(F, i)) for i in 1:3)
-    # for each slice, the coefficients in DiskVector(m, (b,c)) and in DiskBasis(m, max(a,0))
-    V = P.vector * SVector.(F₁, F₂)
-    S = P.scalar * F₃
-    n = size(S,1) # there are 2n coefficients in DiskVector(m) and n in DiskBasis(m)
-    G = zeros(Complex{T}, 3n, size(V,2), P.M)
-    for j in axes(G,2)
-        m = _complexzernikemode(j)
-        isvector = _periodiccylindervectorisvector(T, m, 3n)
-        for l in axes(G,3)
-            G[isvector, j, l] = V[1:count(isvector), j, l]
-            j ≤ size(S,2) || continue # otherwise |m| > N-1 so the coefficients in DiskBasis(m, a) vanish
-            s = S[:,j,l]
-            s[_diskbasisdegree.(m, eachindex(s)) .> P.N-1] .= 0
-            isnothing(P.R) || (s = P.R[j] \ s)
-            G[.!isvector, j, l] = s[1:count(!, isvector)]
-        end
-    end
-    G
+    F₁,F₂,F₃ = (P.fourier * getindex.(F, i) for i in 1:3)
+    P.vector * SVector.(F₁,F₂), P.scalar * F₃
 end
+
+plan_periodiccylindervectortransform(F::AbstractArray{<:StaticVector{3},3}, 𝐚...) = PeriodicCylinderVectorPlan{eltype(eltype(F))}(2size(F,1)-1, size(F,3), 𝐚...)
+periodiccylindervectortransform(F::AbstractArray{<:StaticVector{3},3}, 𝐚...)= plan_periodiccylindervectortransform(F,  𝐚...) * F

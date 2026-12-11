@@ -25,6 +25,24 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             @test all(_complexzernikecolumn(_complexzernikemode(c)) == c for c in 1:41)
         end
 
+        @testset "disk_colsupport and diskvector_colsupport" begin
+            for d in -2:12, j in 1:31
+                m = _complexzernikemode(j)
+                @test disk_colsupport(d, j) == filter(k -> abs(m) + 2(k-1) ≤ d, 1:20)
+                @test diskvector_colsupport(d, j) == filter(r -> _diskvectordegree(m, r) ≤ d, 1:40)
+            end
+            # the coefficients computed from values on the n × (4n-3) grid
+            for N in (7, 9)
+                n = N ÷ 2 + 1
+                @test all(disk_colsupport(N-1, j) == 1:(n - (j+2) ÷ 4) for j in 1:4n-3)
+                G = DiskVectorPlan(N) * [SVector(cos(k + 2j) + im*sin(3k - j), sin(k*j) + im) for k in 1:n, j in 1:4n-3]
+                for j in axes(G,2)
+                    @test findlast(!iszero, G[:,j]) == last(diskvector_colsupport(N-1, j))
+                    @test all(!iszero, G[diskvector_colsupport(N-1, j), j])
+                end
+            end
+        end
+
         @testset "conversion from DiskVector(m, (a,a)) to DiskVector(m, (a+1,a+1)): m=$m, a=$a" for m in -4:4, a in (-1, 0)
             n = 12
             P, Q = DiskVector(m, (a+1,a+1)), DiskVector(m, (a,a))
