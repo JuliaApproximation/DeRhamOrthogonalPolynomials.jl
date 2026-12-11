@@ -25,6 +25,24 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             @test all(_complexzernikecolumn(_complexzernikemode(c)) == c for c in 1:41)
         end
 
+        @testset "disk_colsupport and diskvector_colsupport" begin
+            for d in -2:12, j in 1:31
+                m = _complexzernikemode(j)
+                @test disk_colsupport(d, j) == filter(k -> abs(m) + 2(k-1) ≤ d, 1:20)
+                @test diskvector_colsupport(d, j) == filter(r -> _diskvectordegree(m, r) ≤ d, 1:40)
+            end
+            # the coefficients computed from values on the n × (4n-3) grid
+            for N in (7, 9)
+                n = N ÷ 2 + 1
+                @test all(disk_colsupport(N-1, j) == 1:(n - (j+2) ÷ 4) for j in 1:4n-3)
+                G = DiskVectorPlan(N) * [SVector(cos(k + 2j) + im*sin(3k - j), sin(k*j) + im) for k in 1:n, j in 1:4n-3]
+                for j in axes(G,2)
+                    @test findlast(!iszero, G[:,j]) == last(diskvector_colsupport(N-1, j))
+                    @test all(!iszero, G[diskvector_colsupport(N-1, j), j])
+                end
+            end
+        end
+
         @testset "conversion from DiskVector(m, (a,a)) to DiskVector(m, (a+1,a+1)): m=$m, a=$a" for m in -4:4, a in (-1, 0)
             n = 12
             P, Q = DiskVector(m, (a+1,a+1)), DiskVector(m, (a,a))
@@ -201,6 +219,71 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
                 (1 - 𝐱[1]^2 - 𝐱[2]^2) * SVector(sin(𝐱[1] + 2𝐱[2]), 𝐱[1]^2)
             P₄₁ = DiskVectorPlan(41, 𝐚; weighted=true)
             @test inv(P₄₁) * (P₄₁ * 𝐟.(zernikegrid(41))) ≈ 𝐟.(zernikegrid(41))
+        end
+
+        @testset "plan_diskvectortransform, plan_diskvectoritransform and dims" begin
+            # fields of degree 4, which DiskVectorPlan(9) resolves exactly
+            𝐟 = (𝐱, s) -> SVector(𝐱[1]^2 + s*𝐱[2], s*𝐱[1]*𝐱[2]^3 - 1)
+            g = zernikegrid(9) # 5 × 17
+            F = 𝐟.(g, 1)
+
+            P = plan_diskvectortransform(F, (0,1))
+            @test P isa DiskVectorPlan{Float64}
+            @test P.N == 9 && P.𝐚 == (0,1) && !P.weighted && P.dims == (1,2)
+            @test P * F ≈ DiskVectorPlan(9, (0,1)) * F
+            @test plan_diskvectortransform(F) * F ≈ DiskVectorPlan(9) * F
+            @test plan_diskvectortransform(F, (0,1); weighted=true).weighted
+            @test plan_diskvectortransform(fill(SVector(1, 2), 5, 17)) isa DiskVectorPlan{Float64}
+            @test plan_diskvectortransform(complex.(F)) isa DiskVectorPlan{Float64}
+            @test plan_diskvectortransform(complex.(F)) * complex.(F) ≈ DiskVectorPlan(9) * F
+            @test plan_diskvectortransform(g) * g ≈ DiskVectorPlan(9) * g # RadialCoordinate values
+
+            Pⁱ = plan_diskvectoritransform(P * F, (0,1))
+            @test Pⁱ isa DiskVectorIPlan{Float64}
+            @test Pⁱ.plan.N == 9 && Pⁱ.𝐚 == (0,1) && !Pⁱ.weighted && Pⁱ.dims == (1,2)
+            @test Pⁱ * (P * F) ≈ F
+            @test plan_diskvectoritransform(P * F, (0,1); weighted=true).weighted
+            @test plan_diskvectoritransform(zeros(Int, 10, 19)) isa DiskVectorIPlan{Float64}
+
+            # the slices F[:,:,s] for each s
+            A₃ = stack(𝐟.(g, s) for s in 1:3)
+            G₃ = DiskVectorPlan(9) * A₃
+            @test size(G₃) == (10, 19, 3)
+            for s in 1:3
+                @test G₃[:,:,s] ≈ DiskVectorPlan(9) * 𝐟.(g, s)
+            end
+            @test inv(DiskVectorPlan(9)) * G₃ ≈ A₃
+            @test plan_diskvectoritransform(G₃) * G₃ ≈ A₃
+
+            # slices along dimensions 3 and 1, with rows along dimension 3
+            A = [𝐟(g[i,j], s + t) for j in axes(g,2), s in 1:2, i in axes(g,1), t in 1:3]
+            P = plan_diskvectortransform(A; dims=(3,1))
+            @test P.N == 9 && P.dims == (3,1)
+            G = P * A
+            @test size(G) == (19, 2, 10, 3)
+            for s in 1:2, t in 1:3
+                @test G[:,s,:,t] ≈ transpose(DiskVectorPlan(9) * 𝐟.(g, s + t))
+            end
+            @test inv(P).dims == (3,1)
+            @test inv(P) * G ≈ A
+            @test DiskVectorIPlan(9; dims=(3,1)) * G ≈ A
+            @test inv(inv(P)).dims == (3,1)
+            Pⁱ = plan_diskvectoritransform(G; dims=(3,1))
+            @test Pⁱ.plan.N == 9 && Pⁱ.dims == (3,1)
+            @test Pⁱ * G ≈ A
+
+            @test_throws ArgumentError plan_diskvectortransform(A; dims=(1,1))
+            @test_throws ArgumentError plan_diskvectortransform(F; dims=(1,3))
+            @test_throws ArgumentError plan_diskvectortransform(F; dims=1)
+            @test_throws ArgumentError DiskVectorPlan(9; dims=(0,1))
+            @test_throws ArgumentError DiskVectorIPlan(9; dims=(2,2))
+            @test_throws ArgumentError DiskVectorPlan(9; dims=(1,3)) * F
+            @test_throws DimensionMismatch plan_diskvectortransform(F[:,1:16])
+            @test_throws DimensionMismatch plan_diskvectortransform(A; dims=(1,3)) # the slices are 17 × 5
+            @test_throws ArgumentError plan_diskvectoritransform(G; dims=(1,5))
+            @test_throws DimensionMismatch plan_diskvectoritransform(G₃[1:9,:,:])
+            @test_throws DimensionMismatch plan_diskvectoritransform(G₃[:,1:18,:])
+            @test_throws DimensionMismatch plan_diskvectoritransform(G; dims=(1,3)) # the slices are 19 × 10
         end
 
         @testset "mass matrices between DiskVector bases: m=$m" for m in (-2, 0, 1)
