@@ -4,7 +4,6 @@ using ClassicalOrthogonalPolynomials, QuasiArrays, LinearAlgebra, StaticArrays, 
 using MultivariateOrthogonalPolynomials: ModalTrav, ComplexZernikeITransform, ComplexZernikeTransform, zernikegrid
 using ClassicalOrthogonalPolynomials: Clenshaw, recurrencecoefficients, polynomialtype
 using LazyArrays: paddeddata
-using FastTransforms: NDimsPlan
 
 
 using BlockArrays: block, blockindex, findblockindex

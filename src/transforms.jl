@@ -464,7 +464,7 @@ function PeriodicCylinderVectorPlan{T}(N::Integer, M::Integer, (a,b,c)::NTuple{3
     sz = size(zernikegrid(T, N))
     fourier = plan_transform(Laurent{Complex{T}}(), (sz..., M), 3)
     vector = DiskVectorPlan{T}(N, (b,c); dims=(1,2))
-    scalar = NDimsPlan(ComplexZernikeTransform{T}(N, max(a,0)), (sz..., M), ((1,2),))
+    scalar = plan_complexzerniketransform(Complex{T}, (sz..., M), max(a,0), (1,2))
     R = _diskbasisconversions(T, a, sz...)
     PeriodicCylinderVectorPlan{T,typeof(fourier),typeof(vector),typeof(scalar),typeof(R)}(fourier, vector, scalar, R, N, M, (a,b,c))
 end
