@@ -30,16 +30,23 @@ using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _
         (x,y,z) = 𝐱 = SVector(0.1,0.2,0.3)
         for m=-1:2, ω = -2:1
             P = PeriodicCylinderVector(m, ω)
-            if iszero(m) # DiskVector(0) has blocks of size 2
-                @test P[𝐱,1:2] ≈ P[𝐱,Block(1)] ≈ [P[𝐱,Block(1)[1]],P[𝐱,Block(1)[2]]] ≈ [[DiskVector(m)[SVector(x,y),1]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),2]; 0]*exp(im*ω*z)]
-                @test P[𝐱,3] ≈ only(P[𝐱,Block(2)]) ≈ P[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),1]]*exp(im*ω*z)
-                @test P[𝐱,4:5] ≈ P[𝐱,Block(3)] ≈ [P[𝐱,Block(3)[1]],P[𝐱,Block(3)[2]]] ≈ [[DiskVector(m)[SVector(x,y),3]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),4]; 0]*exp(im*ω*z)]
+            if iszero(m) # DiskBasis(0) comes first as it has degrees 0, 2, …, and DiskVector(0) has blocks of size 2 with degrees 1, 3, …
+                @test P[𝐱,1] ≈ only(P[𝐱,Block(1)]) ≈ P[𝐱,Block(1)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),1]]*exp(im*ω*z)
+                @test P[𝐱,2:3] ≈ P[𝐱,Block(2)] ≈ [P[𝐱,Block(2)[1]],P[𝐱,Block(2)[2]]] ≈ [[DiskVector(m)[SVector(x,y),1]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),2]; 0]*exp(im*ω*z)]
+                @test P[𝐱,4] ≈ only(P[𝐱,Block(3)]) ≈ P[𝐱,Block(3)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),2]]*exp(im*ω*z)
+                @test P[𝐱,5:6] ≈ P[𝐱,Block(4)] ≈ [P[𝐱,Block(4)[1]],P[𝐱,Block(4)[2]]] ≈ [[DiskVector(m)[SVector(x,y),3]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),4]; 0]*exp(im*ω*z)]
             else
                 @test P[𝐱,1] ≈ only(P[𝐱,Block(1)]) ≈ P[𝐱,Block(1)[1]] ≈ [DiskVector(m)[SVector(x,y),1]; 0]*exp(im*ω*z)
                 @test P[𝐱,2] ≈ only(P[𝐱,Block(2)]) ≈ P[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),1]]*exp(im*ω*z)
                 @test P[𝐱,3:4] ≈ P[𝐱,Block(3)] ≈ [P[𝐱,Block(3)[1]],P[𝐱,Block(3)[2]]] ≈ [[DiskVector(m)[SVector(x,y),2]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),3]; 0]*exp(im*ω*z)]
             end
             @test (P'P)[1:4,1:4] ≈ [sum(sum(P[SVector(x,y,z),k]'P[SVector(x,y,z),j] for (x,y) in UnitDisk()) for z in 0..2π) for k=1:4, j=1:4]
+
+            # the degrees increase, where the elements with vanishing z-component are in DiskVector(m), and the rest in DiskBasis(m)
+            isvector = [iszero(P[𝐱,j][3]) for j in 1:20]
+            degrees = [isvector[j] ? DeRhamOrthogonalPolynomials._diskvectordegree(m, count(isvector[1:j])) : abs(m) + 2(count(!, isvector[1:j])-1) for j in 1:20]
+            @test issorted(degrees)
+            @test degrees[1:6] == (iszero(m) ? [0,1,1,2,3,3] : abs(m) .+ [-1,0,1,1,2,3])
         end
     end
 
@@ -50,10 +57,10 @@ using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _
             Q = PeriodicCylinderVector(m, ω, (1,0,1))
             W = Weighted(Q)
             if iszero(m)
-                @test Q[𝐱,1:2] ≈ Q[𝐱,Block(1)] ≈ [Q[𝐱,Block(1)[1]],Q[𝐱,Block(1)[2]]] ≈ [[DiskVector(m,(0,1))[SVector(x,y),1]; 0],[DiskVector(m,(0,1))[SVector(x,y),2]; 0]]*exp(im*ω*z)
-                @test Q[𝐱,3] ≈ only(Q[𝐱,Block(2)]) ≈ Q[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m,1)[SVector(x,y),1]]*exp(im*ω*z)
-                @test W[𝐱,1:2] ≈ W[𝐱,Block(1)] ≈ [W[𝐱,Block(1)[1]],W[𝐱,Block(1)[2]]] ≈ [[Weighted(DiskVector(m,(0,1)))[SVector(x,y),1]; 0],[Weighted(DiskVector(m,(0,1)))[SVector(x,y),2]; 0]]*exp(im*ω*z)
-                @test W[𝐱,3] ≈ only(W[𝐱,Block(2)]) ≈ W[𝐱,Block(2)[1]] ≈ [0,0,Weighted(DiskBasis(m,1))[SVector(x,y),1]]*exp(im*ω*z)
+                @test Q[𝐱,1] ≈ only(Q[𝐱,Block(1)]) ≈ Q[𝐱,Block(1)[1]] ≈ [0,0,DiskBasis(m,1)[SVector(x,y),1]]*exp(im*ω*z)
+                @test Q[𝐱,2:3] ≈ Q[𝐱,Block(2)] ≈ [Q[𝐱,Block(2)[1]],Q[𝐱,Block(2)[2]]] ≈ [[DiskVector(m,(0,1))[SVector(x,y),1]; 0],[DiskVector(m,(0,1))[SVector(x,y),2]; 0]]*exp(im*ω*z)
+                @test W[𝐱,1] ≈ only(W[𝐱,Block(1)]) ≈ W[𝐱,Block(1)[1]] ≈ [0,0,Weighted(DiskBasis(m,1))[SVector(x,y),1]]*exp(im*ω*z)
+                @test W[𝐱,2:3] ≈ W[𝐱,Block(2)] ≈ [W[𝐱,Block(2)[1]],W[𝐱,Block(2)[2]]] ≈ [[Weighted(DiskVector(m,(0,1)))[SVector(x,y),1]; 0],[Weighted(DiskVector(m,(0,1)))[SVector(x,y),2]; 0]]*exp(im*ω*z)
             else
                 @test Q[𝐱,1] ≈ only(Q[𝐱,Block(1)]) ≈ Q[𝐱,Block(1)[1]] ≈ [DiskVector(m,(0,1))[SVector(x,y),1]; 0]*exp(im*ω*z)
                 @test Q[𝐱,2] ≈ only(Q[𝐱,Block(2)]) ≈ Q[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m,1)[SVector(x,y),1]]*exp(im*ω*z)

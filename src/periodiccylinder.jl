@@ -125,6 +125,14 @@ end
 # Vector
 ######
 
+"""
+    PeriodicCylinderVector(m, k, (a,b,c)=(0,0,0))
+
+is the basis of vector fields `[𝐮; 0] * exp(im*k*z)` for `𝐮` in `DiskVector(m, (b,c))` and `[0; 0; p] * exp(im*k*z)`
+for `p` in `DiskBasis(m, a)`, with the blocks interlaced so that the degrees increase: when `m ≠ 0` these have degrees
+`|m|-1, |m|+1, |m|+3, …` and `|m|, |m|+2, …` so the first block is in `DiskVector(m, (b,c))`, and when `m == 0` they
+have degrees `1, 3, 5, …` and `0, 2, 4, …` so the first block is in `DiskBasis(m, a)`.
+"""
 struct PeriodicCylinderVector{T, DISKBas, DISKVec}  <: Basis{SVector{3,Complex{T}}}
     scalar::DISKBas
     vector::DISKVec
@@ -146,7 +154,14 @@ diskbasis(P::PeriodicCylinderVector) = P.scalar
 
 orthogonalityweight(P::PeriodicCylinderVector) = PeriodicCylinderMatrixWeight(orthogonalityweight(P.vector), orthogonalityweight(P.scalar))
 
-axes(P::PeriodicCylinderVector{T}) where {T} = (Inclusion(periodiccylinder(real(T))), _blockinterlace_axes(axes(P.vector,2), axes(P.scalar, 2)))
+# Interlaces the blocks of 𝐮, for the (x,y) components in DiskVector(m), with those of p, for the z component in DiskBasis(m),
+# in the order of PeriodicCylinderVector(m, k), so that the degrees increase: p comes first when m == 0, and 𝐮 otherwise.
+cylinderinterlace(m, 𝐮, p; kwds...) = iszero(m) ? blockinterlace(p, 𝐮; kwds...) : blockinterlace(𝐮, p; kwds...)
+cylinderinterlace_axes(m, 𝐮, p) = iszero(m) ? _blockinterlace_axes(p, 𝐮) : _blockinterlace_axes(𝐮, p)
+# whether Block(J) of PeriodicCylinderVector(m, k) is in DiskVector(m), rather than DiskBasis(m)
+_isvectorblock(m, J) = isodd(J) ≠ iszero(m)
+
+axes(P::PeriodicCylinderVector{T}) where {T} = (Inclusion(periodiccylinder(real(T))), cylinderinterlace_axes(P.scalar.m, axes(P.vector,2), axes(P.scalar, 2)))
 
 ==(A::PeriodicCylinderVector, B::PeriodicCylinderVector) = A.scalar == B.scalar && A.vector == B.vector && A.k == B.k
 getindex(P::PeriodicCylinderVector, 𝐱::StaticVector{3}, j::Int) = P[𝐱, findblockindex(axes(P,2), j)]
@@ -154,30 +169,31 @@ getindex(P::PeriodicCylinderVector, 𝐱::StaticVector{3}, j::Int) = P[𝐱, fin
 function getindex(P::PeriodicCylinderVector, 𝐱::StaticVector{3}, Jk::BlockIndex)
     𝐲 = _diskpoint(𝐱)
     J,k = Int(block(Jk)), blockindex(Jk)
-    if isodd(J)
-        SVector(diskvector(P)[𝐲,Block((J+1)÷2)[k]]..., 0)
+    K = (J+1) ÷ 2 # the block of DiskVector(m) or DiskBasis(m)
+    if _isvectorblock(diskbasis(P).m, J)
+        SVector(diskvector(P)[𝐲,Block(K)[k]]..., 0)
     else
-        SVector(0,0, diskbasis(P)[𝐲,J ÷ 2])
+        SVector(0,0, diskbasis(P)[𝐲,K])
     end * exp(im*P.k*𝐱[3])
 end
 
 
 
-grammatrix(P::PeriodicCylinderVector{T}) where T = 2convert(T,π) * blockinterlace(grammatrix(diskvector(P)), unitblocks(grammatrix(diskbasis(P))))
-grammatrix(W::Weighted{<:Any,<:PeriodicCylinderVector{T}}) where T = 2convert(T,π) * blockinterlace(grammatrix(Weighted(diskvector(W.P))), unitblocks(grammatrix(Weighted(diskbasis(W.P)))))
+grammatrix(P::PeriodicCylinderVector{T}) where T = 2convert(T,π) * cylinderinterlace(diskbasis(P).m, grammatrix(diskvector(P)), unitblocks(grammatrix(diskbasis(P))))
+grammatrix(W::Weighted{<:Any,<:PeriodicCylinderVector{T}}) where T = 2convert(T,π) * cylinderinterlace(diskbasis(W.P).m, grammatrix(Weighted(diskvector(W.P))), unitblocks(grammatrix(Weighted(diskbasis(W.P)))))
 
 
 function \(A::PeriodicCylinderVector, B::PeriodicCylinderVector)
     R_s = diskbasis(A) \ diskbasis(B)
     R_v = diskvector(A) \ diskvector(B)
-    blockinterlace(R_v, unitblocks(R_s))
+    cylinderinterlace(diskbasis(A).m, R_v, unitblocks(R_s))
 end
 
 function \(A::PeriodicCylinderVector, W::Weighted{<:Any,<:PeriodicCylinderVector})
     B = W.P
     L_s = diskbasis(A) \ Weighted(diskbasis(B))
     L_v = diskvector(A) \ Weighted(diskvector(B))
-    blockinterlace(L_v, unitblocks(L_s))
+    cylinderinterlace(diskbasis(A).m, L_v, unitblocks(L_s))
 end
 
 
@@ -240,7 +256,7 @@ function \(V::PeriodicCylinderVector, C::PeriodicCylinderCurlFree{T}) where T
     disk = diskbasis(C)
     # the z-components are im*k*p, except for [0,0,1] when m = k = 0, as the first element of DiskBasis(0, a) is 1
     Z = _hasconstantfield(C) ? Diagonal(unitblocks(Vcat(one(T), Zeros{T}(∞)))) : im*C.k*Eye{T}((axes(disk,2),))
-    BlockInterlace(diskvector(C) \ grad(disk), Z; dims=1)
+    cylinderinterlace(C.m, diskvector(C) \ grad(disk), Z; dims=1)
 end
 
 # the conversion is exact, so V \ (C * c) is simplified to (V \ C) * c instead of computed via a transform
@@ -344,9 +360,9 @@ function \(V::PeriodicCylinderVector, D::PeriodicCylinderDivergenceFree{T}) wher
     if iszero(k)
         # R*DiskCurlFree(m, a) == DiskVector(m, (a,a+1)) * diskrotmatrix(T, m) * diskcurlfreetovectormatrix(T, m, a)
         E_h, E_q = _divergencefreeselection(T, m)
-        BlockInterlace(diskrotmatrix(T, m) * diskcurlfreetovectormatrix(T, m, a) * E_h, E_q; dims=1)
+        cylinderinterlace(m, diskrotmatrix(T, m) * diskcurlfreetovectormatrix(T, m, a) * E_h, E_q; dims=1)
     else
-        BlockInterlace(Eye{T}((axes(D,2),)), (im/k) * diskdivergencematrix(T, m, a); dims=1)
+        cylinderinterlace(m, Eye{T}((axes(D,2),)), (im/k) * diskdivergencematrix(T, m, a); dims=1)
     end
 end
 
@@ -406,12 +422,12 @@ function curl(P::PeriodicCylinderVector{T}) where T
         E_h, E_q = _divergencefreeselection(T, m)
         C = coefficients(curl(vector)) # curl(𝐮) in DiskBasis(m, a+1)
         G = iszero(m) ? -E_h' * unitblocks(OffDiagonal(Ones{T}(∞), 1)) : -E_h'
-        D * BlockInterlace(E_q' * C, G; dims=2)
+        D * cylinderinterlace(m, E_q' * C, G; dims=2)
     else
         # the elements are determined by their first two components, im*k*R*𝐮 - R*∇p
         G = vector \ grad(scalar) # ∇p in DiskVector(m, (a+1,a))
         R = diskrotmatrix(T, m) # R*𝐮 in DiskVector(m, (a,a+1))
-        D * BlockInterlace(im*k*R, -R*G; dims=2)
+        D * cylinderinterlace(m, im*k*R, -R*G; dims=2)
     end
 end
 
@@ -426,5 +442,5 @@ function divergence(P::PeriodicCylinderVector{T}) where T
     (; scalar, vector, k) = P
     D = divergence(vector)
     @assert basis(D) == scalar
-    PeriodicCylinderBasis{T}(scalar, k) * BlockInterlace(coefficients(D), im*k*Eye((axes(scalar,2),)); dims=2)
+    PeriodicCylinderBasis{T}(scalar, k) * cylinderinterlace(scalar.m, coefficients(D), im*k*Eye((axes(scalar,2),)); dims=2)
 end

@@ -21,25 +21,31 @@ using DeRhamExamples, DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynom
         exp(-(3(x - 0.2)^2 + 5(y + 0.1)^2 + 2(1 - cos(z - 0.5)))),
         exp(-(4(x + 0.15)^2 + 2(y - 0.25)^2 + 3(1 - cos(z + 1.0)))),
         exp(-(2(x - 0.1)^2 + 6(y - 0.2)^2 + 2.5(1 - cos(z - 1.5))))
-        )
-    end
-    
-    periodiccylinderstreamplot(𝐉; axis=(; title="𝐉"))
-    
+    )
+end
+
+periodiccylinderstreamplot(𝐉; axis=(; title="𝐉"))
+
     
     
 using DeRhamOrthogonalPolynomials, StaticArrays, BlockArrays, FillArrays, LazyBandedMatrices
-𝐠 = periodiccylindergrid(5, 6)
+using DeRhamOrthogonalPolynomials: cylinderinterlace, _complexzernikemode
+N,M = 5,6
+𝐠 = periodiccylindergrid(N, M)
 F = 𝐉.(𝐠)
-N,M = 2size(F,1)-1, size(F,3)
 C1,C2 = periodiccylindervectortransform(F)
 
-j,k = 1,2
+j,k = 1,2; 
 
-j = 1
+𝐱 = SVector(0.1,0.2,0.3)
 
 twoblocks(v) = BlockedVector(v, Fill(2,length(v)÷2))
-blockinterlace(twoblocks(C1[diskvector_colsupport(N-1,j),j,1]), unitblocks(C2[disk_colsupport(N-1,j),j,1]))
+m = _complexzernikemode(j)
+v = cylinderinterlace(m, twoblocks(C1[diskvector_colsupport(N-1,j),j,1]), unitblocks(C2[disk_colsupport(N-1,j),j,1]))
+(PeriodicCylinderVector(m, k)[:,1:7]v)[𝐱]
+
+PeriodicCylinderVector(m, k)[𝐱,1]
+
 axes(PeriodicCylinderVector(1,0),2)
 
 
