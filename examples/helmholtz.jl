@@ -1,7 +1,7 @@
 using DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynomials, StaticArrays, CairoMakie
 using MultivariateOrthogonalPolynomials: ComplexZernikeTransform, zernikegrid
 
-diskcolumn(F, j) = (-1)^iseven(j) * j ÷ 2, F[1:(size(F,1) - (j+2) ÷ 4), j]
+diskcolumn(F, j) = (-1)^iseven(j) * j ÷ 2, F[disk_colsupport(2size(F,1)-2, j), j] # the mode of column j of F, and its entries
 
 
 ##################

@@ -29,12 +29,17 @@ using DeRhamExamples, DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynom
     
     
 using DeRhamOrthogonalPolynomials, StaticArrays, BlockArrays, FillArrays, LazyBandedMatrices
-𝐠 = periodiccylindergrid(21, 22)
+𝐠 = periodiccylindergrid(5, 6)
 F = 𝐉.(𝐠)
 N,M = 2size(F,1)-1, size(F,3)
 C1,C2 = periodiccylindervectortransform(F)
 
-blockinterlace(BlockedVector(C1[:,1,1], Fill(2,size(C1,1)÷2)), unitblocks(C2[:,1,1]))
+j,k = 1,2
+
+j = 1
+
+twoblocks(v) = BlockedVector(v, Fill(2,length(v)÷2))
+blockinterlace(twoblocks(C1[diskvector_colsupport(N-1,j),j,1]), unitblocks(C2[disk_colsupport(N-1,j),j,1]))
 axes(PeriodicCylinderVector(1,0),2)
 
 

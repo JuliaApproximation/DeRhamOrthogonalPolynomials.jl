@@ -17,7 +17,7 @@ using FastGaussQuadrature: gausslegendre
 # edges of the layer.
 ########################
 
-diskcolumn(F, j) = (-1)^iseven(j) * j ÷ 2, F[1:(size(F, 1)-(j+2)÷4), j] # the mode of column j of F, and its entries
+diskcolumn(F, j) = (-1)^iseven(j) * j ÷ 2, F[disk_colsupport(2size(F,1)-2, j), j] # the mode of column j of F, and its entries
 diskindex(m) = m ≥ 0 ? 2m+1 : -2m # the column of mode m
 
 ψ = s -> s > 0 ? exp(-1/s) : 0.0

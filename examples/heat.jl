@@ -1,6 +1,6 @@
 using DeRhamExamples, DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynomials, ClassicalOrthogonalPolynomials, ContinuumArrays, StaticArrays
 using MultivariateOrthogonalPolynomials: ComplexZernikeTransform, zernikegrid, ModalTrav
-diskcolumn(n, j) = (-1)^iseven(j) * j ÷ 2, 1:(n - (j+2) ÷ 4)
+diskcolumn(n, j) = (-1)^iseven(j) * j ÷ 2, disk_colsupport(2n-2, j) # the mode of column j, and the rows of degree at most 2n-2
 
 ###############
 # Heat equation

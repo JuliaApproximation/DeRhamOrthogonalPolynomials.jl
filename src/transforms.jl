@@ -155,7 +155,6 @@ See also [`plan_diskvectoritransform`](@ref), which plans the inverse.
 plan_diskvectortransform(F::AbstractArray{V}, 𝐚=0; dims=(1,2), kws...) where V<:StaticVector{2} =
     DiskVectorPlan{float(real(eltype(V)))}(_zernikegriddegree(map(k -> size(F,k), _checkslicedims(dims, ndims(F)))), 𝐚; dims, kws...)
 
-*(P::DiskVectorPlan, F::AbstractMatrix{<:StaticVector{2}}) = _diskvectortransform(P, F)
 *(P::DiskVectorPlan, F::AbstractArray{<:StaticVector{2}}) = _mapslices(F -> _diskvectortransform(P, F), F, P.dims)
 
 function _diskvectortransform(P::DiskVectorPlan, F::AbstractMatrix)
