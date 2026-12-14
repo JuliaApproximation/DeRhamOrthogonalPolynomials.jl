@@ -3,7 +3,7 @@ using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _
 using DeRhamOrthogonalPolynomials: _diskmatrixdegree, _complexzernikecolumn, equivariantjacobimatrix
 using MultivariateOrthogonalPolynomials: ModalTrav, zernikegrid
 using ContinuumArrays: plan_grid_transform, plan_transform, grid
-using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
+using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix, BroadcastQuasiMatrix
 using BlockBandedMatrices: blockbandwidths
 
 @testset "transforms" begin
@@ -477,6 +477,22 @@ using BlockBandedMatrices: blockbandwidths
                 @test transpose(DiskBasis(m)[𝐱,1:12])*M[1:12,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14])
             end
             @test iszero(equivariantdot(V, Float64[])[1:6,1:8])
+
+            @testset "dot.(𝐛, V)" begin
+                𝐛 = expand(DiskVector(0), 𝐲 -> 𝐲)
+                D = dot.(𝐛, V)
+                @test basis(D) == DiskBasis(m)
+                @test coefficients(D)[1:12,1:14] ≈ equivariantdot(V, coefficients(𝐛))[1:12,1:14]
+                @test D[𝐱,1:14] ≈ [dot(𝐛[𝐱], V[𝐱,j]) for j in 1:14]
+
+                𝐜 = DiskVector(0) * [1+im; 2; -im; zeros(∞)]
+                @test dot.(𝐜, V)[𝐱,1:14] ≈ [dot(𝐜[𝐱], V[𝐱,j]) for j in 1:14]
+
+                # non-equivariant 𝐛 is not in the span of DiskBasis(m), so stays lazy
+                𝐝 = DiskVector(1) * [1; zeros(∞)]
+                @test dot.(𝐝, V) isa BroadcastQuasiMatrix
+                @test dot.(𝐝, V)[𝐱,1:5] ≈ [dot(𝐝[𝐱], V[𝐱,j]) for j in 1:5]
+            end
         end
 
         @testset "equivariantmultiplication: m=$m" for m in -3:3

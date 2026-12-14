@@ -514,6 +514,17 @@ function equivariantdot(V::DiskVector{T}, c::AbstractVector) where T
     unitblocks(clenshaw(p + s*q)*R⁺)*E⁺ + unitblocks(clenshaw(p - s*q)*R⁻)*E⁻
 end
 
+# 𝐛 = DiskVector(0) * c is equivariant, so dot.(𝐛, V) for V = DiskVector(m) is in the span of DiskBasis(m)
+function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, V::DiskVector)
+    Q, c = arguments(𝐛)
+    # otherwise dot.(𝐛, V) is not in the span of DiskBasis(V.m), or equivariantdot does not apply, so we keep the lazy broadcast
+    iszero(Q.m) && Q.𝐚 == V.𝐚 == (0,0) || return layout_broadcasted(map(MemoryLayout, (𝐛, V)), dot, 𝐛, V)
+    axes(𝐛,1) == axes(V,1) || throw(DimensionMismatch())
+    M = equivariantdot(V, c)
+    # P * M would distribute over the sum in M, giving a sum of expansions rather than a single expansion in P
+    ApplyQuasiMatrix(*, DiskBasis{real(eltype(M))}(V.m), M)
+end
+
 abstract type AbstractDiskHodge{T} <: Basis{SVector{2,Complex{T}}} end
 
 

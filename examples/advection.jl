@@ -14,6 +14,6 @@ using DeRhamOrthogonalPolynomials
 
 𝐛 = DiskVector(0)
 
-expand(DiskVector(0), 𝐱 -> 𝐱)
+𝐛 = expand(DiskVector(0), 𝐱 -> 𝐱)
 
 
