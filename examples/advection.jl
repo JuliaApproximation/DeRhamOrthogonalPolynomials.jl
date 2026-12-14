@@ -1,4 +1,4 @@
-using DeRhamOrthogonalPolynomials
+using DeRhamOrthogonalPolynomials, ContinuumArrays
 
 
 # Advection–diffusion on the unit disk Ω = {(x, y) : x² + y² < 1}.
@@ -12,8 +12,10 @@ using DeRhamOrthogonalPolynomials
 #
 #   ⟨v, ∂ₜu⟩ + ⟨v, 𝐛 ⋅ ∇u⟩ + ⟨∇v, κ∇u⟩ = 0   for all v ∈ H¹(Ω).
 
-𝐛 = DiskVector(0)
-
 𝐛 = expand(DiskVector(0), 𝐱 -> 𝐱)
 
+dot.(𝐛, DiskVector(0))
 
+using ClassicalOrthogonalPolynomials
+f = expand(ChebyshevT(), exp)
+f .* f

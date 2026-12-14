@@ -5,6 +5,7 @@ using MultivariateOrthogonalPolynomials: ModalTrav, zernikegrid
 using ContinuumArrays: plan_grid_transform, plan_transform, grid
 using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix, BroadcastQuasiMatrix
 using BlockBandedMatrices: blockbandwidths
+using BlockArrays: blockisequal
 
 @testset "transforms" begin
     @testset "DiskVector transform" begin
@@ -473,10 +474,13 @@ using BlockBandedMatrices: blockbandwidths
             for c in ([0, 0, 1], [0, im], [1+im, 2, -im, 4, 2im])
                 M = equivariantdot(V, [c; zeros(∞)])
                 𝐛 = sum(DiskVector(0)[𝐱,i]*c[i] for i in eachindex(c))
+                @test blockisequal(axes(M), (axes(DiskBasis(m),2), axes(V,2)))
                 @test all(isfinite, blockbandwidths(M))
                 @test transpose(DiskBasis(m)[𝐱,1:12])*M[1:12,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14])
             end
             @test iszero(equivariantdot(V, Float64[])[1:6,1:8])
+            # 𝐱 ⋅ V raises the degree by one block for m = 0, and lowers it otherwise
+            @test blockbandwidths(equivariantdot(V, [1; zeros(∞)])) == (iszero(m) ? (1,0) : (0,1))
 
             @testset "dot.(𝐛, V)" begin
                 𝐛 = expand(DiskVector(0), 𝐲 -> 𝐲)
@@ -492,6 +496,20 @@ using BlockBandedMatrices: blockbandwidths
                 𝐝 = DiskVector(1) * [1; zeros(∞)]
                 @test dot.(𝐝, V) isa BroadcastQuasiMatrix
                 @test dot.(𝐝, V)[𝐱,1:5] ≈ [dot(𝐝[𝐱], V[𝐱,j]) for j in 1:5]
+            end
+        end
+
+        @testset "dot.(𝐛, 𝐜) for equivariant 𝐛, 𝐜" begin
+            𝐱 = SVector(0.3, -0.45)
+            𝐛 = expand(DiskVector(0), 𝐲 -> 𝐲)
+            g = dot.(𝐛, 𝐛)
+            @test basis(g) == DiskBasis(0)
+            @test coefficients(g)[1:3] ≈ [1/2, 1/2, 0] # r² = (1 + (2r²-1))/2
+            @test g[𝐱] ≈ norm(𝐱)^2
+            𝐜 = DiskVector(0) * [1+im; 2; -im; 4; 2im; zeros(∞)]
+            for (𝐮, 𝐯) in ((𝐜, 𝐛), (𝐛, 𝐜), (𝐜, 𝐜))
+                @test basis(dot.(𝐮, 𝐯)) == DiskBasis(0)
+                @test dot.(𝐮, 𝐯)[𝐱] ≈ dot(𝐮[𝐱], 𝐯[𝐱])
             end
         end
 
