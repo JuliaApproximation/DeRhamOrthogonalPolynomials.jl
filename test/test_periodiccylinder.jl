@@ -2,7 +2,7 @@ using MultivariateOrthogonalPolynomials, DeRhamOrthogonalPolynomials, ClassicalO
 using ContinuumArrays: basis, coefficients
 using BlockArrays: block
 using MultivariateOrthogonalPolynomials: zernikegrid
-using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _diskvectordegree, _diskbasisdegree
+using DeRhamOrthogonalPolynomials: laurentmode, _complexzernikecolumn, _diskvectordegree, _diskbasisdegree
 
 
 @testset "PeriodicCylinder" begin
@@ -339,7 +339,7 @@ using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _
             P = PeriodicCylinderVectorPlan(N, M, 𝐚)
             𝐠 = periodiccylindergrid(N, M)
             for l in 1:M, m in -N:N
-                V = PeriodicCylinderVector(m, _complexzernikemode(l), 𝐚)
+                V = PeriodicCylinderVector(m, laurentmode(l), 𝐚)
                 isvector = [isodd(Int(block(findblockindex(axes(V,2), r)))) for r in 1:3N]
                 for r in 1:3N
                     # the degree of the r-th element, which is in DiskVector(m) or DiskBasis(m)
@@ -361,7 +361,7 @@ using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _
             G = P * 𝐅
             𝐱 = SVector(0.1, 0.2, 0.3)
             kr = axes(G,1)
-            @test sum(sum(PeriodicCylinderVector(_complexzernikemode(j), _complexzernikemode(l), 𝐚)[𝐱, kr] .* G[:,j,l]) for j in axes(G,2), l in axes(G,3)) ≈ 𝐟(𝐱)
+            @test sum(sum(PeriodicCylinderVector(laurentmode(j), laurentmode(l), 𝐚)[𝐱, kr] .* G[:,j,l]) for j in axes(G,2), l in axes(G,3)) ≈ 𝐟(𝐱)
             @test P * (im*𝐅) ≈ im*G
         end
 

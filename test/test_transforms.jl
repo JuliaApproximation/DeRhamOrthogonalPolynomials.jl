@@ -1,5 +1,5 @@
 using DeRhamOrthogonalPolynomials, MultivariateOrthogonalPolynomials, ClassicalOrthogonalPolynomials, ContinuumArrays, StaticArrays, BlockArrays, LinearAlgebra, Test
-using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _diskvectordegree
+using DeRhamOrthogonalPolynomials: laurentmode, _complexzernikecolumn, _diskvectordegree
 using DeRhamOrthogonalPolynomials: _diskmatrixdegree, _complexzernikecolumn, equivariantjacobimatrix
 using MultivariateOrthogonalPolynomials: ModalTrav, zernikegrid
 using ContinuumArrays: plan_grid_transform, plan_transform, grid
@@ -21,13 +21,13 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
         end
 
         @testset "ComplexZernike column ordering" begin
-            @test [_complexzernikemode(c) for c in 1:7] == [0, -1, 1, -2, 2, -3, 3]
-            @test all(_complexzernikecolumn(_complexzernikemode(c)) == c for c in 1:41)
+            @test [laurentmode(c) for c in 1:7] == [0, -1, 1, -2, 2, -3, 3]
+            @test all(_complexzernikecolumn(laurentmode(c)) == c for c in 1:41)
         end
 
         @testset "disk_colsupport and diskvector_colsupport" begin
             for d in -2:12, j in 1:31
-                m = _complexzernikemode(j)
+                m = laurentmode(j)
                 @test disk_colsupport(d, j) == filter(k -> abs(m) + 2(k-1) ≤ d, 1:20)
                 @test diskvector_colsupport(d, j) == filter(r -> _diskvectordegree(m, r) ≤ d, 1:40)
             end
@@ -95,7 +95,7 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             @test size(G) == (2size(F₁.matrix,1), size(F₁.matrix,2)+2)
             n = size(G,1)
             for 𝐱 in (SVector(0.1,0.2), SVector(-0.5,0.3), SVector(0.0,0.0), SVector(0.3,-0.6))
-                𝐯 = sum(sum(DiskVector(_complexzernikemode(j))[𝐱,1:n] .* G[:,j]) for j in axes(G,2))
+                𝐯 = sum(sum(DiskVector(laurentmode(j))[𝐱,1:n] .* G[:,j]) for j in axes(G,2))
                 @test 𝐯 ≈ [f₁[𝐱], f₂[𝐱]]
             end
             P = DiskVectorPlan(M+1)
@@ -134,7 +134,7 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             Pⁱ = ComplexZernikeITransform(N, a)
             P = inv(Pⁱ)
             Ñ = N ÷ 2 + 1
-            F = [2(k-1) + abs(_complexzernikemode(c)) ≤ N-1 ? cos(k + 2c) + im*sin(3k - c) : 0.0im for k = 1:Ñ, c = 1:4Ñ-3]
+            F = [2(k-1) + abs(laurentmode(c)) ≤ N-1 ? cos(k + 2c) + im*sin(3k - c) : 0.0im for k = 1:Ñ, c = 1:4Ñ-3]
             vals = Pⁱ * F
             @test size(vals) == size(zernikegrid(N))
             Z = ComplexZernike{ComplexF64}(a)
@@ -163,12 +163,12 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             P = DiskVectorPlan(N, 𝐚)
             Pⁱ = inv(P)
             Ñ = N ÷ 2 + 1
-            G = [_diskvectordegree(_complexzernikemode(j), r) ≤ N-1 ? cos(r + 2j) + im*sin(3r - j) : 0.0im for r = 1:2Ñ, j = 1:4Ñ-1]
+            G = [_diskvectordegree(laurentmode(j), r) ≤ N-1 ? cos(r + 2j) + im*sin(3r - j) : 0.0im for r = 1:2Ñ, j = 1:4Ñ-1]
             𝐅 = Pⁱ * G
             @test P * 𝐅 ≈ G
             for (k, j) in ((1,1), (2,3), (Ñ, 4Ñ-3))
                 𝐱 = zernikegrid(N)[k,j]
-                @test 𝐅[k,j] ≈ sum(sum(DiskVector(_complexzernikemode(c), 𝐚)[𝐱, 1:2Ñ] .* G[:,c]) for c in axes(G,2))
+                @test 𝐅[k,j] ≈ sum(sum(DiskVector(laurentmode(c), 𝐚)[𝐱, 1:2Ñ] .* G[:,c]) for c in axes(G,2))
             end
             𝐟 = 𝐱 -> SVector(exp(𝐱[1])*cos(𝐱[2]), sin(𝐱[1] + 2𝐱[2]))
             P₄₁ = DiskVectorPlan(41, 𝐚)
@@ -180,7 +180,7 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             𝐅₄₁ = inv(P₄₁) * G
             for (k, j) in ((1,1), (5,40), (21,81))
                 𝐱 = zernikegrid(41)[k,j]
-                @test 𝐅₄₁[k,j] ≈ sum(sum(DiskVector(_complexzernikemode(c), 𝐚)[𝐱, 1:2Ñ] .* G[:,c]) for c in axes(G,2))
+                @test 𝐅₄₁[k,j] ≈ sum(sum(DiskVector(laurentmode(c), 𝐚)[𝐱, 1:2Ñ] .* G[:,c]) for c in axes(G,2))
             end
         end
 
@@ -202,14 +202,14 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             Pⁱ = inv(P)
             @test Pⁱ.weighted
             Ñ = N ÷ 2 + 1
-            G = [_diskvectordegree(_complexzernikemode(j), r, 𝐚) ≤ N-1 ? cos(r + 2j) + im*sin(3r - j) : 0.0im for r = 1:2Ñ, j = 1:4Ñ-1]
+            G = [_diskvectordegree(laurentmode(j), r, 𝐚) ≤ N-1 ? cos(r + 2j) + im*sin(3r - j) : 0.0im for r = 1:2Ñ, j = 1:4Ñ-1]
             𝐅 = Pⁱ * G
             @test P * 𝐅 ≈ G
             @test inv(Pⁱ) * 𝐅 ≈ G
             @test DiskVectorIPlan(N, 𝐚; weighted=true) * G ≈ 𝐅
             for (k, j) in ((1,1), (2,3), (Ñ, 4Ñ-3))
                 𝐱 = zernikegrid(N)[k,j]
-                @test 𝐅[k,j] ≈ sum(sum(Weighted(DiskVector(_complexzernikemode(c), 𝐚))[𝐱, r] * G[r,c] for r in axes(G,1)) for c in axes(G,2))
+                @test 𝐅[k,j] ≈ sum(sum(Weighted(DiskVector(laurentmode(c), 𝐚))[𝐱, r] * G[r,c] for r in axes(G,1)) for c in axes(G,2))
             end
             G_high = zeros(ComplexF64, 2Ñ, 4Ñ-1)
             G_high[𝐚[2] == 1 ? 2Ñ-2 : 2Ñ-3, 1] = 1 # a weighted field of mode 0, of degree 2Ñ-3, but 2Ñ-1 once weighted, which is ignored

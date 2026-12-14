@@ -1,7 +1,7 @@
 ## These are built on ComplexZernike from MultivariateOrthogonalPolynomials.
 # Columns are ordered m = 0, -1, 1, -2, 2, ….
 
-_complexzernikemode(c::Integer) = isodd(c) ? c ÷ 2 : -(c ÷ 2)
+laurentmode(c::Integer) = isodd(c) ? c ÷ 2 : -(c ÷ 2)
 _complexzernikecolumn(m::Integer) = m > 0 ? 2m+1 : max(1, -2m)
 
 # total degree of the r-th element of DiskVector(m), or of Weighted(DiskVector(m, 𝐰)) for 𝐰 = (0,1), (1,0), (1,1)
@@ -52,9 +52,9 @@ function _diskvectorconversions(T, 𝐚, weighted, N)
     !weighted && 𝐚 == (a,a) && return nothing
     Ñ = N ÷ 2 + 1
     if weighted
-        [LowerTriangular((DiskVector{T}(m) \ Weighted(DiskVector{T}(m, 𝐚)))[1:2Ñ,1:2Ñ]) for m in _complexzernikemode.(1:4Ñ-1)]
+        [LowerTriangular((DiskVector{T}(m) \ Weighted(DiskVector{T}(m, 𝐚)))[1:2Ñ,1:2Ñ]) for m in laurentmode.(1:4Ñ-1)]
     else
-        [UpperTriangular((DiskVector{T}(m, (a,a)) \ DiskVector{T}(m, 𝐚))[1:2Ñ,1:2Ñ]) for m in _complexzernikemode.(1:4Ñ-1)]
+        [UpperTriangular((DiskVector{T}(m, (a,a)) \ DiskVector{T}(m, 𝐚))[1:2Ñ,1:2Ñ]) for m in laurentmode.(1:4Ñ-1)]
     end
 end
 
@@ -70,7 +70,7 @@ function disk2diskvector(F₁::AbstractMatrix, F₂::AbstractMatrix)
     F₋, F₊ = pad(F₁ - im*F₂, n, ncols+4), pad(F₁ + im*F₂, n, ncols+4) # u₁ - im*u₂ and u₁ + im*u₂
     G = zeros(eltype(F₋), 2n, ncols+2) # a field of degree n has modes up to n+1
     for j in 1:ncols+2
-        m = _complexzernikemode(j)
+        m = laurentmode(j)
         if iszero(m)
             # u₁ ± im*u₂ is r*exp(±im*θ) for 𝐮 = r*𝐞_r and ±im*r*exp(±im*θ) for 𝐮 = r*𝐞_θ
             for k in 1:n
@@ -160,7 +160,7 @@ plan_diskvectortransform(F::AbstractArray{V}, 𝐚=0; dims=(1,2), kws...) where 
 function _diskvectortransform(P::DiskVectorPlan, F::AbstractMatrix)
     G = disk2diskvector(P.plan * getindex.(F, 1), P.plan * getindex.(F, 2))
     for j in axes(G,2)
-        m = _complexzernikemode(j)
+        m = laurentmode(j)
         G[_diskvectordegree.(m, axes(G,1)) .> P.N-1, j] .= 0
         isnothing(P.R) || (G[:,j] = P.R[j] \ G[:,j])
         P.weighted && (G[_diskvectordegree.(m, axes(G,1), Ref(P.𝐚)) .> P.N-1, j] .= 0) # the weight raises the degree
@@ -183,7 +183,7 @@ function diskvector2disk(G::AbstractMatrix)
     F₋ = zeros(complex(eltype(G)), n, ncols-2) # u₁ - im*u₂
     F₊ = zeros(complex(eltype(G)), n, ncols-2) # u₁ + im*u₂
     for j in 1:ncols
-        m = _complexzernikemode(j)
+        m = laurentmode(j)
         if iszero(m)
             for k in 1:n
                 cʳ,cᶿ = G[2k-1,j], G[2k,j]
@@ -257,7 +257,7 @@ function _idiskvectortransform(P::DiskVectorIPlan, G::AbstractMatrix)
     𝐰 = P.weighted ? P.𝐚 : (0,0)
     G₀ = zeros(complex(eltype(G)), 2Ñ, 4Ñ-1)
     for j in axes(G,2), r in axes(G,1)
-        _diskvectordegree(_complexzernikemode(j), r, 𝐰) ≤ 2Ñ-2 && (G₀[r,j] = G[r,j])
+        _diskvectordegree(laurentmode(j), r, 𝐰) ≤ 2Ñ-2 && (G₀[r,j] = G[r,j])
     end
     if !isnothing(P.R) # convert the columns to DiskVector(m, (a,a))
         for j in axes(G₀,2)

@@ -28,8 +28,8 @@ periodiccylinderstreamplot(𝐉; axis=(; title="𝐉"))
 
     
     
-using DeRhamOrthogonalPolynomials, StaticArrays, BlockArrays, FillArrays, LazyBandedMatrices
-using DeRhamOrthogonalPolynomials: cylinderinterlace, _complexzernikemode
+using DeRhamOrthogonalPolynomials, StaticArrays, BlockArrays, FillArrays, LazyBandedMatrices, LazyArrays
+using DeRhamOrthogonalPolynomials: cylinderinterlace, laurentmode
 N,M = 5,6
 𝐠 = periodiccylindergrid(N, M)
 F = 𝐉.(𝐠)
@@ -39,10 +39,13 @@ j,k = 1,2;
 
 𝐱 = SVector(0.1,0.2,0.3)
 
-twoblocks(v) = BlockedVector(v, Fill(2,length(v)÷2))
-m = _complexzernikemode(j)
-v = cylinderinterlace(m, twoblocks(C1[diskvector_colsupport(N-1,j),j,1]), unitblocks(C2[disk_colsupport(N-1,j),j,1]))
-(PeriodicCylinderVector(m, k)[:,1:7]v)[𝐱]
+twoblocks(m, v) = BlockedVector(v, iszero(m) ? Fill(2,length(v)÷2) : Vcat(1, Fill(2,length(v)÷2)))
+sum(begin
+    @show j,ℓ
+    m,k = laurentmode(j),laurentmode(ℓ)
+    v = cylinderinterlace(m, twoblocks(m, C1[diskvector_colsupport(N-1,j),j,ℓ]), unitblocks(C2[disk_colsupport(N-1,j),j,ℓ]))
+    (PeriodicCylinderVector(m, k)[:,axes(v,1)]v)[𝐱]
+end for j in axes(C1,2), ℓ in axes(C1,3))
 
 PeriodicCylinderVector(m, k)[𝐱,1]
 
