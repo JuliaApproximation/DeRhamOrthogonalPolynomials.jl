@@ -161,6 +161,16 @@ cylinderinterlace_axes(m, 𝐮, p) = iszero(m) ? _blockinterlace_axes(p, 𝐮) :
 # whether Block(J) of PeriodicCylinderVector(m, k) is in DiskVector(m), rather than DiskBasis(m)
 _isvectorblock(m, J) = isodd(J) ≠ iszero(m)
 
+twoblocks(m, v) = BlockedVector(v, iszero(m) ? Fill(2,length(v)÷2) : Vcat(1, Fill(2,length(v)÷2)))
+function cylindervectorcolumn(C1, C2, j, ℓ)
+    N = size(C1,1)-1
+    @assert size(C1,1) == 2size(C2,1)
+    m,k = laurentmode(j),laurentmode(ℓ)
+    kr2 = disk_colsupport(N-1,j)
+    𝐯 = twoblocks(m, C1[diskvector_colsupport(N-1,j),j,ℓ])
+    v = isempty(kr2) ? 𝐯 : cylinderinterlace(m, 𝐯, unitblocks(C2[kr2,j,ℓ]))
+end
+
 axes(P::PeriodicCylinderVector{T}) where {T} = (Inclusion(periodiccylinder(real(T))), cylinderinterlace_axes(P.scalar.m, axes(P.vector,2), axes(P.scalar, 2)))
 
 ==(A::PeriodicCylinderVector, B::PeriodicCylinderVector) = A.scalar == B.scalar && A.vector == B.vector && A.k == B.k
