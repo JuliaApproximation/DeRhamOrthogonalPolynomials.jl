@@ -473,14 +473,14 @@ end
 
 
 """
-    equivariantdot(V::DiskVector, c)
+    equivariantdotmatrix(V::DiskVector, c)
 
 Return the block-banded coefficient operator `M` such that, for
 `b = DiskVector(0) * c`, column `j` of `DiskBasis(V.m) * M` is the
 pointwise dot product of `b` with column `j` of `V`. The coefficients
 `c` must have finite support and `V` must be unweighted.
 """
-function equivariantdot(V::DiskVector{T}, c::AbstractVector) where T
+function equivariantdotmatrix(V::DiskVector{T}, c::AbstractVector) where T
     @assert V.𝐚 == (0,0)
     k = abs(V.m)
     S = promote_type(T, real(eltype(c)))
@@ -519,23 +519,12 @@ end
 # 𝐛 = DiskVector(0) * c is equivariant, so dot.(𝐛, V) for V = DiskVector(m) is in the span of DiskBasis(m)
 function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, V::DiskVector)
     Q, c = arguments(𝐛)
-    # otherwise dot.(𝐛, V) is not in the span of DiskBasis(V.m), or equivariantdot does not apply, so we keep the lazy broadcast
+    # otherwise dot.(𝐛, V) is not in the span of DiskBasis(V.m), or equivariantdotmatrix does not apply, so we keep the lazy broadcast
     iszero(Q.m) && Q.𝐚 == V.𝐚 == (0,0) || return layout_broadcasted(map(MemoryLayout, (𝐛, V)), dot, 𝐛, V)
     axes(𝐛,1) == axes(V,1) || throw(DimensionMismatch())
-    M = equivariantdot(V, c)
+    M = equivariantdotmatrix(V, c)
     # P * M would distribute over the sum in M, giving a sum of expansions rather than a single expansion in P
     ApplyQuasiMatrix(*, DiskBasis{real(eltype(M))}(V.m), M)
-end
-
-# dot is linear in its second argument, so dot.(𝐛, V * d) == dot.(𝐛, V) * d is in the span of DiskBasis(V.m)
-function Base.broadcasted(::LazyQuasiArrayStyle{1}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, 𝐜::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}})
-    Q, c = arguments(𝐛)
-    V, d = arguments(𝐜)
-    # otherwise dot.(𝐛, 𝐜) is not in the span of DiskBasis(V.m), or equivariantdot does not apply, so we keep the lazy broadcast
-    iszero(Q.m) && Q.𝐚 == V.𝐚 == (0,0) || return layout_broadcasted(map(MemoryLayout, (𝐛, 𝐜)), dot, 𝐛, 𝐜)
-    axes(𝐛,1) == axes(𝐜,1) || throw(DimensionMismatch())
-    M = equivariantdot(V, c)
-    DiskBasis{real(eltype(M))}(V.m) * (M * d)
 end
 
 abstract type AbstractDiskHodge{T} <: Basis{SVector{2,Complex{T}}} end

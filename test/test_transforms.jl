@@ -468,25 +468,25 @@ using BlockArrays: blockisequal
             @test inv(P) * (P * 𝐅) ≈ 𝐅
         end
 
-        @testset "equivariantdot: m=$m" for m in (0, 1, -1, 3)
+        @testset "equivariantdotmatrix: m=$m" for m in (0, 1, -1, 3)
             V = DiskVector(m)
             𝐱 = SVector(0.3, -0.45)
             for c in ([0, 0, 1], [0, im], [1+im, 2, -im, 4, 2im])
-                M = equivariantdot(V, [c; zeros(∞)])
+                M = equivariantdotmatrix(V, [c; zeros(∞)])
                 𝐛 = sum(DiskVector(0)[𝐱,i]*c[i] for i in eachindex(c))
                 @test blockisequal(axes(M), (axes(DiskBasis(m),2), axes(V,2)))
                 @test all(isfinite, blockbandwidths(M))
                 @test transpose(DiskBasis(m)[𝐱,1:12])*M[1:12,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14])
             end
-            @test iszero(equivariantdot(V, Float64[])[1:6,1:8])
+            @test iszero(equivariantdotmatrix(V, Float64[])[1:6,1:8])
             # 𝐱 ⋅ V raises the degree by one block for m = 0, and lowers it otherwise
-            @test blockbandwidths(equivariantdot(V, [1; zeros(∞)])) == (iszero(m) ? (1,0) : (0,1))
+            @test blockbandwidths(equivariantdotmatrix(V, [1; zeros(∞)])) == (iszero(m) ? (1,0) : (0,1))
 
             @testset "dot.(𝐛, V)" begin
                 𝐛 = expand(DiskVector(0), 𝐲 -> 𝐲)
                 D = dot.(𝐛, V)
                 @test basis(D) == DiskBasis(m)
-                @test coefficients(D)[1:12,1:14] ≈ equivariantdot(V, coefficients(𝐛))[1:12,1:14]
+                @test coefficients(D)[1:12,1:14] ≈ equivariantdotmatrix(V, coefficients(𝐛))[1:12,1:14]
                 @test D[𝐱,1:14] ≈ [dot(𝐛[𝐱], V[𝐱,j]) for j in 1:14]
 
                 𝐜 = DiskVector(0) * [1+im; 2; -im; zeros(∞)]
