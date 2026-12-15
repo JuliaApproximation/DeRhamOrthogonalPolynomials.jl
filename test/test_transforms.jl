@@ -511,6 +511,13 @@ using BlockArrays: blockisequal
                 @test basis(dot.(𝐮, 𝐯)) == DiskBasis(0)
                 @test dot.(𝐮, 𝐯)[𝐱] ≈ dot(𝐮[𝐱], 𝐯[𝐱])
             end
+            # the product with 𝐞 in DiskVector(2) is in DiskBasis(2)
+            𝐞 = DiskVector(2) * [1; 2im; 3; zeros(∞)]
+            @test basis(dot.(𝐛, 𝐞)) == DiskBasis(2)
+            @test dot.(𝐛, 𝐞)[𝐱] ≈ dot(𝐛[𝐱], 𝐞[𝐱])
+            # non-equivariant 𝐞 is not in the span of DiskBasis(0), so stays lazy
+            @test !(basis(dot.(𝐞, 𝐛)) isa DiskBasis)
+            @test dot.(𝐞, 𝐛)[𝐱] ≈ dot(𝐞[𝐱], 𝐛[𝐱])
         end
 
         @testset "equivariantmultiplication: m=$m" for m in -3:3

@@ -527,6 +527,17 @@ function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(dot), 𝐛::ApplyQu
     ApplyQuasiMatrix(*, DiskBasis{real(eltype(M))}(V.m), M)
 end
 
+# dot is linear in its second argument, so dot.(𝐛, V * d) == dot.(𝐛, V) * d is in the span of DiskBasis(V.m)
+function Base.broadcasted(::LazyQuasiArrayStyle{1}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, 𝐜::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}})
+    Q, c = arguments(𝐛)
+    V, d = arguments(𝐜)
+    # otherwise dot.(𝐛, 𝐜) is not in the span of DiskBasis(V.m), or equivariantdot does not apply, so we keep the lazy broadcast
+    iszero(Q.m) && Q.𝐚 == V.𝐚 == (0,0) || return layout_broadcasted(map(MemoryLayout, (𝐛, 𝐜)), dot, 𝐛, 𝐜)
+    axes(𝐛,1) == axes(𝐜,1) || throw(DimensionMismatch())
+    M = equivariantdot(V, c)
+    DiskBasis{real(eltype(M))}(V.m) * (M * d)
+end
+
 abstract type AbstractDiskHodge{T} <: Basis{SVector{2,Complex{T}}} end
 
 
