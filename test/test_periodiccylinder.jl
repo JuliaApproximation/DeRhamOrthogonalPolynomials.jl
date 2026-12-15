@@ -2,7 +2,7 @@ using MultivariateOrthogonalPolynomials, DeRhamOrthogonalPolynomials, ClassicalO
 using ContinuumArrays: basis, coefficients
 using BlockArrays: block
 using MultivariateOrthogonalPolynomials: zernikegrid
-using DeRhamOrthogonalPolynomials: laurentmode, _complexzernikecolumn, _diskvectordegree, _diskbasisdegree
+using DeRhamOrthogonalPolynomials: laurentmode, _complexzernikecolumn, _diskvectordegree, cylindervectorcolumn
 
 
 @testset "PeriodicCylinder" begin
