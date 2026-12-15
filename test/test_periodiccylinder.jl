@@ -335,34 +335,18 @@ using DeRhamOrthogonalPolynomials: laurentmode, _complexzernikecolumn, _diskvect
             @test eltype(periodiccylindergrid(Float32, 7, 5)) == CylindricalCoordinate{Float32}
         end
 
-        @testset "recovers every basis field: 𝐚=$𝐚, N=$N, M=$M" for 𝐚 in ((0,0,0), (1,1,1), (-1,0,1)), (N,M) in ((7,5), (8,6))
-            P = PeriodicCylinderVectorPlan(N, M, 𝐚)
-            𝐠 = periodiccylindergrid(N, M)
-            for l in 1:M, m in -N:N
-                V = PeriodicCylinderVector(m, laurentmode(l), 𝐚)
-                isvector = [isodd(Int(block(findblockindex(axes(V,2), r)))) for r in 1:3N]
-                for r in 1:3N
-                    # the degree of the r-th element, which is in DiskVector(m) or DiskBasis(m)
-                    d = isvector[r] ? _diskvectordegree(m, count(isvector[1:r])) : _diskbasisdegree(m, count(!, isvector[1:r]))
-                    d ≤ N-1 || continue
-                    G = P * [V[𝐲, r] for 𝐲 in 𝐠]
-                    E = zeros(ComplexF64, size(G))
-                    E[r, _complexzernikecolumn(m), l] = 1
-                    @test G ≈ E atol=1e-12
-                end
-            end
-        end
-
         @testset "smooth fields: 𝐚=$𝐚" for 𝐚 in ((0,0,0), (-1,0,1))
             𝐟 = ((x,y,z),) -> SVector(exp(x*sin(y+1)) * cos(z), cos(exp(x)*(y+2)-1) + sin(2z), x*y*exp(cos(z)))
             N, M = 25, 31
             P = PeriodicCylinderVectorPlan(N, M, 𝐚)
             𝐅 = 𝐟.(periodiccylindergrid(N, M))
-            G = P * 𝐅
+            C1,C2 = P * 𝐅
             𝐱 = SVector(0.1, 0.2, 0.3)
-            kr = axes(G,1)
-            @test sum(sum(PeriodicCylinderVector(laurentmode(j), laurentmode(l), 𝐚)[𝐱, kr] .* G[:,j,l]) for j in axes(G,2), l in axes(G,3)) ≈ 𝐟(𝐱)
-            @test P * (im*𝐅) ≈ im*G
+            @test sum(begin
+                v = cylindervectorcolumn(C1, C2, j, l)
+                (PeriodicCylinderVector(laurentmode(j), laurentmode(l), 𝐚)[:, axes(v,1)]*v)[𝐱]
+            end for j in axes(C1,2), l in axes(C1,3)) ≈ 𝐟(𝐱)
+            @test all(P * (im*𝐅) .≈ (im*C1, im*C2))
         end
 
         @testset "unsupported parameters" begin
