@@ -472,6 +472,61 @@ function equivariantmultiplication(V::DiskVector{T}, g::AbstractVector) where T
 end
 
 
+"""
+    equivariantdotmatrix(V::DiskVector, c)
+
+Return the block-banded coefficient operator `M` such that, for
+`b = DiskVector(0) * c`, column `j` of `DiskBasis(V.m) * M` is the
+pointwise dot product of `b` with column `j` of `V`. The coefficients
+`c` must have finite support and `V` must be unweighted.
+"""
+function equivariantdotmatrix(V::DiskVector{T}, c::AbstractVector) where T
+    @assert V.𝐚 == (0,0)
+    k = abs(V.m)
+    S = promote_type(T, real(eltype(c)))
+    J = Jacobi{S}(0, k)
+    # X and R± are blocked so that the products have the axes of DiskBasis(V.m) and V: wrapping the
+    # products in unitblocks is lost when they are multiplied by E, as the multiplication flattens them
+    X = unitblocks((jacobimatrix(J) + I)/2)
+    data = paddeddata(c)
+    coeffs = conj.(Complex{S}.(pad(data, 2max(1, cld(length(data), 2)))))
+    p, q = coeffs[1:2:end], coeffs[2:2:end]
+    clenshaw(f) = _equivariantclenshaw(f, 1, X, 1)
+
+    # Multiplication by t = r² shifts the right Jacobi weight by one.
+    R⁻ = unitblocks((Weighted(J) \ Weighted(Jacobi{S}(0, k+1)))/2)
+    ax = axes(V, 2)
+    rows = axes(DiskBasis{S}(V.m), 2)
+    onesrow = Ones{S}((Base.OneTo(1), rows))
+    if iszero(k)
+        # Each block contains x and x-perp times the same radial polynomial.
+        Eᵣ = _BandedBlockBandedMatrix(onesrow, ax, (0,0), (0,0))'
+        Eθ = _BandedBlockBandedMatrix(onesrow, ax, (0,0), (1,-1))'
+        return clenshaw(p)*R⁻*Eᵣ + clenshaw(q)*R⁻*Eθ
+    end
+
+    # Odd columns are the (1,1) family. Even columns start one block later.
+    R⁺ = unitblocks(J \ Jacobi{S}(0, k-1))
+    first = Vcat(one(S), Zeros{S}(∞))
+    rest = Vcat(zero(S), Ones{S}(∞))
+    selectors = BlockedArray(Vcat(first', rest'), (Base.OneTo(2), rows))
+    E⁺ = _BandedBlockBandedMatrix(selectors, ax, (0,0), (1,0))'
+    E⁻ = _BandedBlockBandedMatrix(onesrow, ax, (1,-1), (0,0))'
+    s = im*sign(V.m)
+    clenshaw(p + s*q)*R⁺*E⁺ + clenshaw(p - s*q)*R⁻*E⁻
+end
+
+# 𝐛 = DiskVector(0) * c is equivariant, so dot.(𝐛, V) for V = DiskVector(m) is in the span of DiskBasis(m)
+function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, V::DiskVector)
+    Q, c = arguments(𝐛)
+    # otherwise dot.(𝐛, V) is not in the span of DiskBasis(V.m), or equivariantdotmatrix does not apply, so we keep the lazy broadcast
+    iszero(Q.m) && Q.𝐚 == V.𝐚 == (0,0) || return layout_broadcasted(map(MemoryLayout, (𝐛, V)), dot, 𝐛, V)
+    axes(𝐛,1) == axes(V,1) || throw(DimensionMismatch())
+    M = equivariantdotmatrix(V, c)
+    # P * M would distribute over the sum in M, giving a sum of expansions rather than a single expansion in P
+    ApplyQuasiMatrix(*, DiskBasis{real(eltype(M))}(V.m), M)
+end
+
 abstract type AbstractDiskHodge{T} <: Basis{SVector{2,Complex{T}}} end
 
 
