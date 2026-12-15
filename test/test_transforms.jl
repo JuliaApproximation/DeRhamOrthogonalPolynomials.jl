@@ -3,7 +3,9 @@ using DeRhamOrthogonalPolynomials: _complexzernikemode, _complexzernikecolumn, _
 using DeRhamOrthogonalPolynomials: _diskmatrixdegree, _complexzernikecolumn, equivariantjacobimatrix
 using MultivariateOrthogonalPolynomials: ModalTrav, zernikegrid
 using ContinuumArrays: plan_grid_transform, plan_transform, grid
-using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
+using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix, BroadcastQuasiMatrix
+using BlockBandedMatrices: blockbandwidths
+using BlockArrays: blockisequal
 
 @testset "transforms" begin
     @testset "DiskVector transform" begin
@@ -464,6 +466,58 @@ using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix
             P = DiskMatrixPlan(41)
             𝐅 = [A(SVector(𝐱[1],𝐱[2])) for 𝐱 in zernikegrid(41)]
             @test inv(P) * (P * 𝐅) ≈ 𝐅
+        end
+
+        @testset "equivariantdotmatrix: m=$m" for m in (0, 1, -1, 3)
+            V = DiskVector(m)
+            𝐱 = SVector(0.3, -0.45)
+            for c in ([0, 0, 1], [0, im], [1+im, 2, -im, 4, 2im])
+                M = equivariantdotmatrix(V, [c; zeros(∞)])
+                𝐛 = sum(DiskVector(0)[𝐱,i]*c[i] for i in eachindex(c))
+                @test blockisequal(axes(M), (axes(DiskBasis(m),2), axes(V,2)))
+                @test all(isfinite, blockbandwidths(M))
+                @test transpose(DiskBasis(m)[𝐱,1:12])*M[1:12,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14])
+            end
+            @test iszero(equivariantdotmatrix(V, Float64[])[1:6,1:8])
+            # 𝐱 ⋅ V raises the degree by one block for m = 0, and lowers it otherwise
+            @test blockbandwidths(equivariantdotmatrix(V, [1; zeros(∞)])) == (iszero(m) ? (1,0) : (0,1))
+
+            @testset "dot.(𝐛, V)" begin
+                𝐛 = expand(DiskVector(0), 𝐲 -> 𝐲)
+                D = dot.(𝐛, V)
+                @test basis(D) == DiskBasis(m)
+                @test coefficients(D)[1:12,1:14] ≈ equivariantdotmatrix(V, coefficients(𝐛))[1:12,1:14]
+                @test D[𝐱,1:14] ≈ [dot(𝐛[𝐱], V[𝐱,j]) for j in 1:14]
+
+                𝐜 = DiskVector(0) * [1+im; 2; -im; zeros(∞)]
+                @test dot.(𝐜, V)[𝐱,1:14] ≈ [dot(𝐜[𝐱], V[𝐱,j]) for j in 1:14]
+
+                # non-equivariant 𝐛 is not in the span of DiskBasis(m), so stays lazy
+                𝐝 = DiskVector(1) * [1; zeros(∞)]
+                @test dot.(𝐝, V) isa BroadcastQuasiMatrix
+                @test dot.(𝐝, V)[𝐱,1:5] ≈ [dot(𝐝[𝐱], V[𝐱,j]) for j in 1:5]
+            end
+        end
+
+        @testset "dot.(𝐛, 𝐜) for equivariant 𝐛, 𝐜" begin
+            𝐱 = SVector(0.3, -0.45)
+            𝐛 = expand(DiskVector(0), 𝐲 -> 𝐲)
+            g = dot.(𝐛, 𝐛)
+            @test basis(g) == DiskBasis(0)
+            @test coefficients(g)[1:3] ≈ [1/2, 1/2, 0] # r² = (1 + (2r²-1))/2
+            @test g[𝐱] ≈ norm(𝐱)^2
+            𝐜 = DiskVector(0) * [1+im; 2; -im; 4; 2im; zeros(∞)]
+            for (𝐮, 𝐯) in ((𝐜, 𝐛), (𝐛, 𝐜), (𝐜, 𝐜))
+                @test basis(dot.(𝐮, 𝐯)) == DiskBasis(0)
+                @test dot.(𝐮, 𝐯)[𝐱] ≈ dot(𝐮[𝐱], 𝐯[𝐱])
+            end
+            # the product with 𝐞 in DiskVector(2) is in DiskBasis(2)
+            𝐞 = DiskVector(2) * [1; 2im; 3; zeros(∞)]
+            @test basis(dot.(𝐛, 𝐞)) == DiskBasis(2)
+            @test dot.(𝐛, 𝐞)[𝐱] ≈ dot(𝐛[𝐱], 𝐞[𝐱])
+            # non-equivariant 𝐞 is not in the span of DiskBasis(0), so stays lazy
+            @test !(basis(dot.(𝐞, 𝐛)) isa DiskBasis)
+            @test dot.(𝐞, 𝐛)[𝐱] ≈ dot(𝐞[𝐱], 𝐛[𝐱])
         end
 
         @testset "equivariantmultiplication: m=$m" for m in -3:3
