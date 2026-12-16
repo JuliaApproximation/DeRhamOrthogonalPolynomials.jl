@@ -15,7 +15,3 @@ using DeRhamOrthogonalPolynomials, ContinuumArrays
 𝐛 = expand(DiskVector(0), 𝐱 -> 𝐱)
 
 dot.(𝐛, DiskVector(0))
-
-using ClassicalOrthogonalPolynomials
-f = expand(ChebyshevT(), exp)
-f .* f

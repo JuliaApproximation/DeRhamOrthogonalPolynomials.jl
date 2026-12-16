@@ -1,5 +1,8 @@
 using MultivariateOrthogonalPolynomials, DeRhamOrthogonalPolynomials, ClassicalOrthogonalPolynomials, StaticArrays, BlockArrays, LinearAlgebra, ContinuumArrays, Test
 using ContinuumArrays: basis, coefficients
+using BlockArrays: block
+using MultivariateOrthogonalPolynomials: zernikegrid
+using DeRhamOrthogonalPolynomials: laurentmode, _complexzernikecolumn, _diskvectordegree, cylindervectorcolumn
 
 
 @testset "PeriodicCylinder" begin
@@ -27,16 +30,23 @@ using ContinuumArrays: basis, coefficients
         (x,y,z) = 𝐱 = SVector(0.1,0.2,0.3)
         for m=-1:2, ω = -2:1
             P = PeriodicCylinderVector(m, ω)
-            if iszero(m) # DiskVector(0) has blocks of size 2
-                @test P[𝐱,1:2] ≈ P[𝐱,Block(1)] ≈ [P[𝐱,Block(1)[1]],P[𝐱,Block(1)[2]]] ≈ [[DiskVector(m)[SVector(x,y),1]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),2]; 0]*exp(im*ω*z)]
-                @test P[𝐱,3] ≈ only(P[𝐱,Block(2)]) ≈ P[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),1]]*exp(im*ω*z)
-                @test P[𝐱,4:5] ≈ P[𝐱,Block(3)] ≈ [P[𝐱,Block(3)[1]],P[𝐱,Block(3)[2]]] ≈ [[DiskVector(m)[SVector(x,y),3]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),4]; 0]*exp(im*ω*z)]
+            if iszero(m) # DiskBasis(0) comes first as it has degrees 0, 2, …, and DiskVector(0) has blocks of size 2 with degrees 1, 3, …
+                @test P[𝐱,1] ≈ only(P[𝐱,Block(1)]) ≈ P[𝐱,Block(1)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),1]]*exp(im*ω*z)
+                @test P[𝐱,2:3] ≈ P[𝐱,Block(2)] ≈ [P[𝐱,Block(2)[1]],P[𝐱,Block(2)[2]]] ≈ [[DiskVector(m)[SVector(x,y),1]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),2]; 0]*exp(im*ω*z)]
+                @test P[𝐱,4] ≈ only(P[𝐱,Block(3)]) ≈ P[𝐱,Block(3)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),2]]*exp(im*ω*z)
+                @test P[𝐱,5:6] ≈ P[𝐱,Block(4)] ≈ [P[𝐱,Block(4)[1]],P[𝐱,Block(4)[2]]] ≈ [[DiskVector(m)[SVector(x,y),3]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),4]; 0]*exp(im*ω*z)]
             else
                 @test P[𝐱,1] ≈ only(P[𝐱,Block(1)]) ≈ P[𝐱,Block(1)[1]] ≈ [DiskVector(m)[SVector(x,y),1]; 0]*exp(im*ω*z)
                 @test P[𝐱,2] ≈ only(P[𝐱,Block(2)]) ≈ P[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m)[SVector(x,y),1]]*exp(im*ω*z)
                 @test P[𝐱,3:4] ≈ P[𝐱,Block(3)] ≈ [P[𝐱,Block(3)[1]],P[𝐱,Block(3)[2]]] ≈ [[DiskVector(m)[SVector(x,y),2]; 0]*exp(im*ω*z),[DiskVector(m)[SVector(x,y),3]; 0]*exp(im*ω*z)]
             end
             @test (P'P)[1:4,1:4] ≈ [sum(sum(P[SVector(x,y,z),k]'P[SVector(x,y,z),j] for (x,y) in UnitDisk()) for z in 0..2π) for k=1:4, j=1:4]
+
+            # the degrees increase, where the elements with vanishing z-component are in DiskVector(m), and the rest in DiskBasis(m)
+            isvector = [iszero(P[𝐱,j][3]) for j in 1:20]
+            degrees = [isvector[j] ? DeRhamOrthogonalPolynomials._diskvectordegree(m, count(isvector[1:j])) : abs(m) + 2(count(!, isvector[1:j])-1) for j in 1:20]
+            @test issorted(degrees)
+            @test degrees[1:6] == (iszero(m) ? [0,1,1,2,3,3] : abs(m) .+ [-1,0,1,1,2,3])
         end
     end
 
@@ -47,10 +57,10 @@ using ContinuumArrays: basis, coefficients
             Q = PeriodicCylinderVector(m, ω, (1,0,1))
             W = Weighted(Q)
             if iszero(m)
-                @test Q[𝐱,1:2] ≈ Q[𝐱,Block(1)] ≈ [Q[𝐱,Block(1)[1]],Q[𝐱,Block(1)[2]]] ≈ [[DiskVector(m,(0,1))[SVector(x,y),1]; 0],[DiskVector(m,(0,1))[SVector(x,y),2]; 0]]*exp(im*ω*z)
-                @test Q[𝐱,3] ≈ only(Q[𝐱,Block(2)]) ≈ Q[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m,1)[SVector(x,y),1]]*exp(im*ω*z)
-                @test W[𝐱,1:2] ≈ W[𝐱,Block(1)] ≈ [W[𝐱,Block(1)[1]],W[𝐱,Block(1)[2]]] ≈ [[Weighted(DiskVector(m,(0,1)))[SVector(x,y),1]; 0],[Weighted(DiskVector(m,(0,1)))[SVector(x,y),2]; 0]]*exp(im*ω*z)
-                @test W[𝐱,3] ≈ only(W[𝐱,Block(2)]) ≈ W[𝐱,Block(2)[1]] ≈ [0,0,Weighted(DiskBasis(m,1))[SVector(x,y),1]]*exp(im*ω*z)
+                @test Q[𝐱,1] ≈ only(Q[𝐱,Block(1)]) ≈ Q[𝐱,Block(1)[1]] ≈ [0,0,DiskBasis(m,1)[SVector(x,y),1]]*exp(im*ω*z)
+                @test Q[𝐱,2:3] ≈ Q[𝐱,Block(2)] ≈ [Q[𝐱,Block(2)[1]],Q[𝐱,Block(2)[2]]] ≈ [[DiskVector(m,(0,1))[SVector(x,y),1]; 0],[DiskVector(m,(0,1))[SVector(x,y),2]; 0]]*exp(im*ω*z)
+                @test W[𝐱,1] ≈ only(W[𝐱,Block(1)]) ≈ W[𝐱,Block(1)[1]] ≈ [0,0,Weighted(DiskBasis(m,1))[SVector(x,y),1]]*exp(im*ω*z)
+                @test W[𝐱,2:3] ≈ W[𝐱,Block(2)] ≈ [W[𝐱,Block(2)[1]],W[𝐱,Block(2)[2]]] ≈ [[Weighted(DiskVector(m,(0,1)))[SVector(x,y),1]; 0],[Weighted(DiskVector(m,(0,1)))[SVector(x,y),2]; 0]]*exp(im*ω*z)
             else
                 @test Q[𝐱,1] ≈ only(Q[𝐱,Block(1)]) ≈ Q[𝐱,Block(1)[1]] ≈ [DiskVector(m,(0,1))[SVector(x,y),1]; 0]*exp(im*ω*z)
                 @test Q[𝐱,2] ≈ only(Q[𝐱,Block(2)]) ≈ Q[𝐱,Block(2)[1]] ≈ [0,0,DiskBasis(m,1)[SVector(x,y),1]]*exp(im*ω*z)
@@ -282,6 +292,61 @@ using ContinuumArrays: basis, coefficients
                     @test divergence(fₘ)[𝐱] ≈ fd_div(𝐲 -> (PeriodicCylinderVector{eltype(𝐲)}(m, ω, (0,-1,0))[:,axes(c,1)] * c)[𝐲], 𝐱)
                 end
             end
+        end
+    end
+
+    @testset "CylindricalCoordinate" begin
+        r, θ, z = 0.5, 0.3, 1.2
+        𝐜, 𝐬 = CylindricalCoordinate(r, θ, z), SVector(r*cos(θ), r*sin(θ), z)
+        @test 𝐜 isa StaticVector{3,Float64}
+        @test (𝐜.r, 𝐜.θ, 𝐜.z) == (r, θ, z)
+        @test 𝐜 == [𝐜[1], 𝐜[2], 𝐜[3]] ≈ 𝐬
+        @test_throws BoundsError 𝐜[4]
+        @test CylindricalCoordinate(𝐜) ≡ 𝐜
+        @test CylindricalCoordinate(RadialCoordinate(r, θ), z) ≡ CylindricalCoordinate{Float64}(RadialCoordinate(r, θ), z) ≡ 𝐜
+        @test CylindricalCoordinate(1, 0, 2) ≡ CylindricalCoordinate{Float64}(1, 0, 2) ≡ CylindricalCoordinate(1.0, 0.0, 2.0)
+        @test CylindricalCoordinate{Float32}(𝐜) ≡ CylindricalCoordinate(Float32(r), Float32(θ), Float32(z))
+        @test CylindricalCoordinate(𝐬) isa CylindricalCoordinate{Float64}
+        @test CylindricalCoordinate(𝐬) ≈ 𝐜
+        @test CylindricalCoordinate(SVector(1, 1, 0)) ≈ CylindricalCoordinate(sqrt(2), π/4, 0)
+        @test 2𝐜 ≈ 𝐜 + 𝐬 ≈ 2𝐬
+
+        # bases on the periodic cylinder use the polar coordinates for the disk part
+        @test 𝐜 ∈ axes(PeriodicCylinderBasis(0, 1), 1)
+        for (P, n) in ((PeriodicCylinderBasis(2, 1), 5), (PeriodicCylinderBasis(-1, 2, 1), 5), (PeriodicCylinderVector(1, -1), 7),
+                       (PeriodicCylinderVector(0, 2, (1,0,1)), 7), (PeriodicCylinderCurlFree(1, 2), 5), (PeriodicCylinderCurlFree(0, 0), 5),
+                       (PeriodicCylinderDivergenceFree(1, 2), 5), (PeriodicCylinderDivergenceFree(0, 0), 5))
+            @test [P[𝐜, j] for j in 1:n] ≈ [P[𝐬, j] for j in 1:n]
+            @test P[𝐜, 1:n] ≈ P[𝐬, 1:n]
+        end
+        w = ClassicalOrthogonalPolynomials.orthogonalityweight(PeriodicCylinderBasis(0, 1, 1))
+        @test w[𝐜] ≈ w[𝐬]
+        W = ClassicalOrthogonalPolynomials.orthogonalityweight(PeriodicCylinderVector(0, 1, (1,0,1)))
+        @test W[𝐜] ≈ W[𝐬]
+    end
+
+    @testset "PeriodicCylinderVectorPlan" begin
+        @testset "grid" begin
+            𝐠, 𝐳 = periodiccylindergrid(7, 5), zernikegrid(7)
+            @test size(𝐠) == (size(𝐳)..., 5)
+            @test eltype(𝐠) == CylindricalCoordinate{Float64}
+            @test (𝐠[2,3,4].r, 𝐠[2,3,4].θ) == (𝐳[2,3].r, 𝐳[2,3].θ)
+            @test 𝐠[2,3,4] ≈ SVector(𝐳[2,3][1], 𝐳[2,3][2], 6π/5)
+            @test eltype(periodiccylindergrid(Float32, 7, 5)) == CylindricalCoordinate{Float32}
+        end
+
+        @testset "smooth fields: 𝐚=$𝐚" for 𝐚 in ((0,0,0), (-1,0,1))
+            𝐟 = ((x,y,z),) -> SVector(exp(x*sin(y+1)) * cos(z), cos(exp(x)*(y+2)-1) + sin(2z), x*y*exp(cos(z)))
+            N, M = 25, 31
+            P = PeriodicCylinderVectorPlan(N, M, 𝐚)
+            𝐅 = 𝐟.(periodiccylindergrid(N, M))
+            C1,C2 = P * 𝐅
+            𝐱 = SVector(0.1, 0.2, 0.3)
+            @test sum(begin
+                v = cylindervectorcolumn(C1, C2, j, l)
+                (PeriodicCylinderVector(laurentmode(j), laurentmode(l), 𝐚)[:, axes(v,1)]*v)[𝐱]
+            end for j in axes(C1,2), l in axes(C1,3)) ≈ 𝐟(𝐱)
+            @test all(P * (im*𝐅) .≈ (im*C1, im*C2))
         end
     end
 end
