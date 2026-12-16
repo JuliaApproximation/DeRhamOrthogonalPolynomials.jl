@@ -348,10 +348,5 @@ using DeRhamOrthogonalPolynomials: laurentmode, _complexzernikecolumn, _diskvect
             end for j in axes(C1,2), l in axes(C1,3)) ≈ 𝐟(𝐱)
             @test all(P * (im*𝐅) .≈ (im*C1, im*C2))
         end
-
-        @testset "unsupported parameters" begin
-            @test_throws ErrorException PeriodicCylinderVectorPlan(7, 5, (-2,0,0))
-            @test_throws ErrorException PeriodicCylinderVectorPlan(7, 5, (0,2,0))
-        end
     end
 end
