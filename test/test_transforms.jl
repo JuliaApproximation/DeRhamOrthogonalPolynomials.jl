@@ -605,10 +605,11 @@ using BlockArrays: blockisequal
                 @test basis(D) == DiskBasis(m)
                 @test isbanded(coefficients(D))
                 @test D[𝐱,1:14] ≈ [dot(𝐛[𝐱], V[𝐱,j]) for j in 1:14]
-                # DiskVector(m) \ DiskCurlFree(m, a) is not implemented for a ≥ 0, so these stay lazy
-                G = DiskCurlFree(m)
-                @test dot.(𝐛, G) isa BroadcastQuasiMatrix
-                @test dot.(𝐛, G)[𝐱,1:5] ≈ [dot(𝐛[𝐱], G[𝐱,j]) for j in 1:5]
+                # DiskVector(m) \ G is not implemented for these, so they stay lazy
+                for G in (DiskCurlFree(m), DiskWeightedCurlFree(m), DiskCoWeightedCurlFree(m))
+                    @test dot.(𝐛, G) isa BroadcastQuasiMatrix
+                    @test dot.(𝐛, G)[𝐱,1:5] ≈ [dot(𝐛[𝐱], G[𝐱,j]) for j in 1:5]
+                end
             end
         end
 

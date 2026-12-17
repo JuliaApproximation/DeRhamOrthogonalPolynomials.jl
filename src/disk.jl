@@ -966,9 +966,7 @@ _equivariantdotmatrix(P, V, c) = equivariantdotmatrix(P, c) * (P \ V)
 _equivariantdotmatrix(::DiskVector, V::DiskCurlFree, c) = equivariantdotmatrix(V, c)
 
 # whether _equivariantdotmatrix supports V: P \ V is not implemented for the other AbstractDiskHodge
-_hasequivariantdotmatrix(::DiskVector) = true
-_hasequivariantdotmatrix(V::DiskCurlFree) = V.a == -1
-_hasequivariantdotmatrix(::AbstractDiskHodge) = false
+_hasequivariantdotmatrix(V) = V isa DiskVector || (V isa DiskCurlFree && V.a == -1)
 
 # 𝐛 = DiskVector(0) * c is equivariant, so dot.(𝐛, V) for V = DiskVector(m) is in the span of DiskBasis(m)
 function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, V::Union{DiskVector,AbstractDiskHodge})
