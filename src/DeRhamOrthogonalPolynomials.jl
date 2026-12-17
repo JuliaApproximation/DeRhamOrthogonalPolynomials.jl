@@ -22,7 +22,7 @@ using HarmonicOrthogonalPolynomials: sphericalharmonicnormalization
 using FillArrays: OffDiagonal
 
 export DiskVector, DiskMatrix, EquivariantDiskMatrix, DiskVectorPlan, DiskVectorIPlan, plan_diskvectortransform, plan_diskvectoritransform, disk_colsupport, diskvector_colsupport, disk2diskvector, diskvector2disk, ComplexZernikeITransform, DiskZernikeWeight, DiskVectorWeight, grad, curl, divergence, rotgrad,
-            DiskBasis, DiskCurlFree, DiskWeightedCurlFree, DiskCoWeightedCurlFree
+            DiskBasis, DiskCurlFree, DiskWeightedCurlFree, DiskCoWeightedCurlFree, zernikegrid, laurentmode
 export DiskMatrixPlan, DiskMatrixIPlan, disk2diskmatrix, diskmatrix2disk, equivariantmultiplication, equivariantdotmatrix
 export VectorJacobi, vectorjacobip, VectorJacobiWeight, UnitDisk
 export PeriodicCylinderBasis, PeriodicCylinderVector, PeriodicCylinderCurlFree, PeriodicCylinderDivergenceFree, PeriodicCylinderVectorPlan, periodiccylindergrid, CylindricalCoordinate, periodiccylindervectortransform, plan_periodiccylindervectortransform

@@ -892,9 +892,7 @@ function equivariantdotmatrix(V::DiskVector{T}, c::AbstractVector) where T
     # X and R± are blocked so that the products have the axes of DiskBasis(V.m) and V: wrapping the
     # products in unitblocks is lost when they are multiplied by E, as the multiplication flattens them
     X = unitblocks((jacobimatrix(J) + I)/2)
-    data = paddeddata(c)
-    coeffs = conj.(Complex{S}.(pad(data, 2max(1, cld(length(data), 2)))))
-    p, q = coeffs[1:2:end], coeffs[2:2:end]
+    p, q = _equivariantdotcoefficients(S, c)
     clenshaw(f) = _equivariantclenshaw(f, 1, X, 1)
 
     # Multiplication by t = r² shifts the right Jacobi weight by one.
@@ -920,12 +918,58 @@ function equivariantdotmatrix(V::DiskVector{T}, c::AbstractVector) where T
     clenshaw(p + s*q)*R⁺*E⁺ + clenshaw(p - s*q)*R⁻*E⁻
 end
 
+# b = DiskVector(0) * c is p(r²)𝐱 + q(r²)𝐱⊥, for p and q with coefficients c[1:2:end] and c[2:2:end] in jacobi(0, 1, 0..1).
+# These are conjugated, as dot conjugates b.
+function _equivariantdotcoefficients(::Type{S}, c::AbstractVector) where S
+    data = paddeddata(c)
+    coeffs = conj.(Complex{S}.(pad(data, 2max(1, cld(length(data), 2)))))
+    coeffs[1:2:end], coeffs[2:2:end]
+end
+
+"""
+    equivariantdotmatrix(V::DiskCurlFree, c)
+
+Return the banded coefficient operator `M` such that, for
+`b = DiskVector(0) * c`, column `j` of `DiskBasis(V.m) * M` is the
+pointwise dot product of `b` with column `j` of `V = DiskCurlFree(m, -1)`.
+The coefficients `c` must have finite support. Other values of `a` are not supported.
+"""
+function equivariantdotmatrix(V::DiskCurlFree{T}, c::AbstractVector) where T
+    (; m, a) = V
+    a == -1 || throw(ArgumentError("equivariantdotmatrix(::DiskCurlFree, c) is only supported for a = -1, got a = $a"))
+    k = abs(m)
+    S = promote_type(T, real(eltype(c)))
+    J = Jacobi{S}(0, k)
+    # each factor is blocked so that the products have the axes of DiskBasis(m) and V: wrapping a
+    # product in unitblocks is lost when it is multiplied, as the multiplication flattens it
+    X = unitblocks((jacobimatrix(J) + I)/2)
+    p, q = _equivariantdotcoefficients(S, c)
+    clenshaw(f) = _equivariantclenshaw(f, 1, X, 1)
+
+    # Column j of V is ∇(zᵏ f(x)) for f = P_j^(-1,k) and x = 2r²-1, and b = p(r²)𝐱 + q(r²)𝐱⊥, so
+    # b ⋅ ∇(zᵏ f) = zᵏ (p̄ (k f + 2(1+x) f′) + q̄ s k f), as 𝐱 ⋅ ∇ is r∂ᵣ and 𝐱⊥ ⋅ ∇ is ∂θ.
+    # W is multiplication by 1+x, from Jacobi(0, k+1) to Jacobi(0, k).
+    W = Weighted(J) \ Weighted(Jacobi{S}(0, k+1))
+    if iszero(k)
+        # 2(1+x) f′ = j (1+x) P_{j-1}^(0,1), and DiskCurlFree(0, -1) omits the constant, so starts at j = 1
+        return clenshaw(p) * unitblocks(W) * unitblocks(Diagonal(one(S):∞))
+    end
+    C = J \ Jacobi{S}(-1, k)
+    D = Jacobi{S}(0, k+1) \ diff(Jacobi{S}(-1, k))
+    s = im*sign(m)
+    clenshaw(p) * unitblocks(k*C + 2W*D) + clenshaw(s*k*q) * unitblocks(C)
+end
+
+# the coefficients of dot.(DiskVector(0) * c, V) in DiskBasis(V.m), computed via P = DiskVector(V.m)
+_equivariantdotmatrix(P, V, c) = equivariantdotmatrix(P, c) * (P \ V)
+# unless V = DiskCurlFree(m, -1), for which they are banded
+_equivariantdotmatrix(P, V::DiskCurlFree, c) = V.a == -1 ? equivariantdotmatrix(V, c) : equivariantdotmatrix(P, c) * (P \ V)
+
 # 𝐛 = DiskVector(0) * c is equivariant, so dot.(𝐛, V) for V = DiskVector(m) is in the span of DiskBasis(m)
 function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, V::Union{DiskVector,AbstractDiskHodge})
     axes(𝐛,1) == axes(V,1) || throw(DimensionMismatch())
     P = DiskVector{real(eltype(eltype(𝐛)))}(V.m)
-    M = equivariantdotmatrix(P, DiskVector{real(eltype(eltype(𝐛)))}(0) \ 𝐛)
-    R = P \ V
+    M = _equivariantdotmatrix(P, V, DiskVector{real(eltype(eltype(𝐛)))}(0) \ 𝐛)
     # P * M would distribute over the sum in M, giving a sum of expansions rather than a single expansion in P
-    ApplyQuasiMatrix(*, DiskBasis{real(eltype(M))}(V.m), M * R)
+    ApplyQuasiMatrix(*, DiskBasis{real(eltype(M))}(V.m), M)
 end

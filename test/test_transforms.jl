@@ -5,6 +5,7 @@ using MultivariateOrthogonalPolynomials: ModalTrav, zernikegrid
 using ContinuumArrays: plan_grid_transform, plan_transform, grid
 using QuasiArrays: AbstractQuasiArray, AbstractQuasiMatrix, BroadcastQuasiMatrix
 using BlockBandedMatrices: blockbandwidths
+using BandedMatrices: isbanded, bandwidths
 using BlockArrays: blockisequal
 
 @testset "transforms" begin
@@ -579,6 +580,34 @@ using BlockArrays: blockisequal
                 𝐝 = DiskVector(1) * [1; zeros(∞)]
                 @test dot.(𝐝, V) isa BroadcastQuasiMatrix
                 @test dot.(𝐝, V)[𝐱,1:5] ≈ [dot(𝐝[𝐱], V[𝐱,j]) for j in 1:5]
+            end
+        end
+
+        @testset "equivariantdotmatrix(DiskCurlFree(m, -1)): m=$m" for m in (0, 1, -1, 3)
+            V = DiskCurlFree(m, -1)
+            𝐱 = SVector(0.3, -0.45)
+            for c in ([0, 0, 1], [0, im], [1+im, 2, -im, 4, 2im])
+                M = equivariantdotmatrix(V, [c; zeros(∞)])
+                𝐛 = sum(DiskVector(0)[𝐱,i]*c[i] for i in eachindex(c))
+                @test blockisequal(axes(M), (axes(DiskBasis(m),2), axes(V,2)))
+                @test isbanded(M)
+                # 𝐱⊥ ⋅ V vanishes for m = 0, so atol for the rounding errors in dot(𝐛, V[𝐱,j])
+                @test transpose(DiskBasis(m)[𝐱,1:20])*M[1:20,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14]) atol=1E-14
+            end
+            @test iszero(equivariantdotmatrix(V, Float64[])[1:6,1:8])
+            # 𝐱 ⋅ V preserves the degree, except that DiskCurlFree(0, -1) starts at degree 1
+            @test bandwidths(equivariantdotmatrix(V, [1; zeros(∞)])) == (iszero(m) ? (1,0) : (0,1))
+            @test_throws ArgumentError equivariantdotmatrix(DiskCurlFree(m), [1; zeros(∞)])
+
+            @testset "dot.(𝐛, V)" begin
+                𝐛 = DiskVector(0) * [1:5; zeros(∞)]
+                D = dot.(𝐛, V)
+                @test basis(D) == DiskBasis(m)
+                @test isbanded(coefficients(D))
+                @test D[𝐱,1:14] ≈ [dot(𝐛[𝐱], V[𝐱,j]) for j in 1:14]
+                # other DiskCurlFree are computed via DiskVector(m)
+                G = DiskCurlFree(m)
+                @test dot.(𝐛, G)[𝐱,1:5] ≈ [dot(𝐛[𝐱], G[𝐱,j]) for j in 1:5]
             end
         end
 
