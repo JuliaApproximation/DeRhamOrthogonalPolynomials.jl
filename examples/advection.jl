@@ -12,6 +12,9 @@ using DeRhamOrthogonalPolynomials, ContinuumArrays
 #
 #   ⟨v, ∂ₜu⟩ + ⟨v, 𝐛 ⋅ ∇u⟩ + ⟨∇v, κ∇u⟩ = 0   for all v ∈ H¹(Ω).
 
-𝐛 = expand(DiskVector(0), 𝐱 -> 𝐱)
+using InfiniteArrays
+𝐛 = DiskVector(0) * [1:5; zeros(∞)]
 
-dot.(𝐛, DiskVector(0))
+m = 2
+Q = DiskBasis(m, -1)
+Q'dot.(𝐛, grad(Q))
