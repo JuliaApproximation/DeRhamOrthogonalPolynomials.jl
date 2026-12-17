@@ -44,7 +44,7 @@ function advectionstep_disk!(Pl, U₀)
 end
 
 
-𝐛 = expand(DiskVector(0), splat((x,y) -> SVector(-y,x) - SVector(x,y)))
+𝐛 = expand(DiskVector(0), splat((x,y) -> SVector(-y,x) - 5SVector(x,y)))
 u₀ = splat((x,y) -> exp(-10*(x-0.1)^2-20*(y-0.2)^2))
 
 N = 200
