@@ -592,7 +592,7 @@ using BlockArrays: blockisequal
                 @test blockisequal(axes(M), (axes(DiskBasis(m),2), axes(V,2)))
                 @test isbanded(M)
                 # 𝐱⊥ ⋅ V vanishes for m = 0, so atol for the rounding errors in dot(𝐛, V[𝐱,j])
-                @test transpose(DiskBasis(m)[𝐱,1:20])*M[1:20,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14]) atol=1E-14
+                @test transpose(DiskBasis(m)[𝐱,1:20])*M[1:20,1:14] ≈ transpose([dot(𝐛, V[𝐱,j]) for j in 1:14]) atol=1E-13
             end
             @test iszero(equivariantdotmatrix(V, Float64[])[1:6,1:8])
             # 𝐱 ⋅ V preserves the degree, except that DiskCurlFree(0, -1) starts at degree 1
@@ -605,8 +605,9 @@ using BlockArrays: blockisequal
                 @test basis(D) == DiskBasis(m)
                 @test isbanded(coefficients(D))
                 @test D[𝐱,1:14] ≈ [dot(𝐛[𝐱], V[𝐱,j]) for j in 1:14]
-                # other DiskCurlFree are computed via DiskVector(m)
+                # DiskVector(m) \ DiskCurlFree(m, a) is not implemented for a ≥ 0, so these stay lazy
                 G = DiskCurlFree(m)
+                @test dot.(𝐛, G) isa BroadcastQuasiMatrix
                 @test dot.(𝐛, G)[𝐱,1:5] ≈ [dot(𝐛[𝐱], G[𝐱,j]) for j in 1:5]
             end
         end

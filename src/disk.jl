@@ -963,10 +963,17 @@ end
 # the coefficients of dot.(DiskVector(0) * c, V) in DiskBasis(V.m), computed via P = DiskVector(V.m)
 _equivariantdotmatrix(P, V, c) = equivariantdotmatrix(P, c) * (P \ V)
 # unless V = DiskCurlFree(m, -1), for which they are banded
-_equivariantdotmatrix(P, V::DiskCurlFree, c) = V.a == -1 ? equivariantdotmatrix(V, c) : equivariantdotmatrix(P, c) * (P \ V)
+_equivariantdotmatrix(::DiskVector, V::DiskCurlFree, c) = equivariantdotmatrix(V, c)
+
+# whether _equivariantdotmatrix supports V: P \ V is not implemented for the other AbstractDiskHodge
+_hasequivariantdotmatrix(::DiskVector) = true
+_hasequivariantdotmatrix(V::DiskCurlFree) = V.a == -1
+_hasequivariantdotmatrix(::AbstractDiskHodge) = false
 
 # 𝐛 = DiskVector(0) * c is equivariant, so dot.(𝐛, V) for V = DiskVector(m) is in the span of DiskBasis(m)
 function Base.broadcasted(::LazyQuasiArrayStyle{2}, ::typeof(dot), 𝐛::ApplyQuasiVector{<:Any,typeof(*),<:Tuple{DiskVector,AbstractVector}}, V::Union{DiskVector,AbstractDiskHodge})
+    # otherwise 𝐛 is not equivariant, so dot.(𝐛, V) is not in the span of DiskBasis(V.m), or we cannot expand it: keep the lazy broadcast
+    iszero(first(arguments(𝐛)).m) && _hasequivariantdotmatrix(V) || return layout_broadcasted(map(MemoryLayout, (𝐛, V)), dot, 𝐛, V)
     axes(𝐛,1) == axes(V,1) || throw(DimensionMismatch())
     P = DiskVector{real(eltype(eltype(𝐛)))}(V.m)
     M = _equivariantdotmatrix(P, V, DiskVector{real(eltype(eltype(𝐛)))}(0) \ 𝐛)
